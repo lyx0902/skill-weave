@@ -1,6 +1,23 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import type { ContextSlimmingPreview, SkillGraphSnapshot, SkillNode } from './types.js';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import type {
+  ContextSlimmingPreview,
+  SkillGraphSnapshot,
+  SkillNode,
+  VaultManifest,
+  VaultSkillRecord,
+} from './types.js';
 
 export interface SlimmingOptions {
   packIds?: string[];
@@ -96,13 +113,28 @@ export function applyWorkspaceSlimmingPreset(
     }
   }
 
+  const existingEntries = Array.isArray(existing.entries)
+    ? existing.entries.filter(
+        (e): e is Record<string, unknown> =>
+          Boolean(e && typeof e === 'object' && (e as { path?: unknown }).path !== '.agents/skills'),
+      )
+    : [];
+
+  // Emit official Antigravity skills.json `entries[]` schema
+  const managedEntry: Record<string, unknown> = {
+    path: '.agents/skills',
+    include_only: preview.exposedSkills,
+    exclude: preview.hiddenSkills,
+  };
+
   const nextConfig = {
     ...existing,
     _managedBy: 'skill-weave',
     _managedAt: new Date().toISOString(),
-    include_only: preview.exposedSkills,
-    exclude: preview.hiddenSkills,
+    entries: [managedEntry, ...existingEntries],
   };
+  delete (nextConfig as Record<string, unknown>).include_only;
+  delete (nextConfig as Record<string, unknown>).exclude;
 
   writeFileSync(skillsJsonPath, `${JSON.stringify(nextConfig, null, 2)}\n`, 'utf8');
 
@@ -239,4 +271,184 @@ export function writeAersRootRouterBundle(outDir: string, bundle: AersRouterBund
   writeFileSync(skillMdPath, bundle.rootSkillMd, 'utf8');
   writeFileSync(catalogPath, bundle.catalogJson, 'utf8');
   return { skillMdPath, catalogPath };
+}
+
+// --- v0.2: Cross-Harness Physical Vault Isolation & 1-Click Lossless Restore ---
+
+function vaultManifestPath(dataDir: string): string {
+  return join(dataDir, 'vault-manifest.json');
+}
+
+function atomicWriteManifest(filePath: string, manifest: VaultManifest): void {
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  renameSync(tmp, filePath);
+}
+
+function moveDirectoryCrossDevice(srcDir: string, destDir: string): void {
+  mkdirSync(dirname(destDir), { recursive: true });
+  try {
+    renameSync(srcDir, destDir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'EXDEV' || code === 'EPERM') {
+      cpSync(srcDir, destDir, { recursive: true, force: true });
+      rmSync(srcDir, { recursive: true, force: true });
+    } else {
+      throw err;
+    }
+  }
+}
+
+export function readVaultManifest(dataDir: string): VaultManifest {
+  const filePath = vaultManifestPath(dataDir);
+  if (!existsSync(filePath)) {
+    return { version: 1, updatedAt: new Date(0).toISOString(), entries: {} };
+  }
+  try {
+    const raw = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<VaultManifest>;
+    return {
+      version: 1,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+      entries: raw.entries && typeof raw.entries === 'object' ? { ...raw.entries } : {},
+    };
+  } catch {
+    return { version: 1, updatedAt: new Date(0).toISOString(), entries: {} };
+  }
+}
+
+export interface VaultIsolationResult {
+  movedCount: number;
+  skippedReadOnlyCount: number;
+  vaultedSkillIds: string[];
+  totalVaultedCount: number;
+  savedPromptTokens: number;
+  manifestPath: string;
+  vaultRoot: string;
+}
+
+/**
+ * Physically isolate hidden L2 atomic skills out of Harness auto-discovery roots into
+ * `${dataDir}/vault/<packId>/<dirName>/` so Antigravity, Claude Code, Codex, and Cursor
+ * truly stop injecting them on turn 1 while SkillWeave retains full graph + `load_skill_body` access.
+ */
+export function applyVaultIsolation(
+  dataDir: string,
+  snapshot: SkillGraphSnapshot,
+  preview: ContextSlimmingPreview,
+): VaultIsolationResult {
+  const vaultRoot = join(dataDir, 'vault');
+  mkdirSync(vaultRoot, { recursive: true });
+  const manifest = readVaultManifest(dataDir);
+  const nodeById = new Map<string, SkillNode>();
+  for (const n of snapshot.nodes) nodeById.set(n.id, n);
+
+  const movedIds: string[] = [];
+  let skippedReadOnlyCount = 0;
+  let savedPromptTokens = 0;
+  const now = new Date().toISOString();
+
+  for (const skillId of preview.hiddenSkills) {
+    if (skillId === 'skill-weave') continue;
+    const node = nodeById.get(skillId);
+    if (!node || !node.dirPath) continue;
+    if (node.vaulted || manifest.entries[skillId]) continue;
+    if (node.readOnly || node.scope === 'builtin' || node.scope === 'plugin' || node.scope === 'missing') {
+      skippedReadOnlyCount += 1;
+      continue;
+    }
+
+    const srcDir = resolve(node.dirPath);
+    if (!existsSync(srcDir)) continue;
+
+    const safePack = (node.packId || 'standalone').replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
+    const dirName = basename(srcDir);
+    const destDir = resolve(vaultRoot, safePack, dirName);
+    if (existsSync(destDir)) {
+      // Avoid overwriting an existing unrelated vault entry
+      continue;
+    }
+
+    moveDirectoryCrossDevice(srcDir, destDir);
+    const record: VaultSkillRecord = {
+      skillId: node.id,
+      packId: node.packId,
+      originalDirPath: srcDir,
+      vaultDirPath: destDir,
+      movedAt: now,
+    };
+    manifest.entries[node.id] = record;
+    movedIds.push(node.id);
+    savedPromptTokens += node.tokens.promptTokens;
+  }
+
+  manifest.updatedAt = now;
+  const manifestPath = vaultManifestPath(dataDir);
+  atomicWriteManifest(manifestPath, manifest);
+
+  return {
+    movedCount: movedIds.length,
+    skippedReadOnlyCount,
+    vaultedSkillIds: movedIds,
+    totalVaultedCount: Object.keys(manifest.entries).length,
+    savedPromptTokens,
+    manifestPath,
+    vaultRoot,
+  };
+}
+
+export interface VaultRestoreResult {
+  restoredCount: number;
+  restoredSkillIds: string[];
+  remainingVaultedCount: number;
+  manifestPath: string;
+}
+
+/**
+ * Losslessly restore vaulted skills back to their exact original paths.
+ */
+export function restoreVaultSkills(
+  dataDir: string,
+  options?: { skillIds?: string[]; packId?: string },
+): VaultRestoreResult {
+  const manifest = readVaultManifest(dataDir);
+  const filterIds = options?.skillIds ? new Set(options.skillIds) : null;
+  const restoredIds: string[] = [];
+
+  for (const [skillId, rec] of Object.entries(manifest.entries)) {
+    if (filterIds && !filterIds.has(skillId)) continue;
+    if (options?.packId && rec.packId !== options.packId) continue;
+
+    const srcVault = resolve(rec.vaultDirPath);
+    const destOrig = resolve(rec.originalDirPath);
+
+    if (existsSync(srcVault)) {
+      if (!existsSync(destOrig)) {
+        moveDirectoryCrossDevice(srcVault, destOrig);
+      }
+      // Clean up empty parent pack dir inside vault if empty
+      const parentPackDir = dirname(srcVault);
+      try {
+        if (existsSync(parentPackDir) && readdirSync(parentPackDir).length === 0) {
+          rmSync(parentPackDir, { recursive: true, force: true });
+        }
+      } catch {
+        // ignore cleanup errors
+      }
+      restoredIds.push(skillId);
+    }
+    delete manifest.entries[skillId];
+  }
+
+  manifest.updatedAt = new Date().toISOString();
+  const manifestPath = vaultManifestPath(dataDir);
+  atomicWriteManifest(manifestPath, manifest);
+
+  return {
+    restoredCount: restoredIds.length,
+    restoredSkillIds: restoredIds,
+    remainingVaultedCount: Object.keys(manifest.entries).length,
+    manifestPath,
+  };
 }

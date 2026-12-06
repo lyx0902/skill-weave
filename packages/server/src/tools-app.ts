@@ -269,15 +269,23 @@ export function registerAppTools(
     },
   );
 
-  // 7. Dual-mode Context Slimming & AERS Root Router export (M5 T5.1)
+  // 7. Dual-mode Context Slimming, Physical Vault Isolation & AERS Root Router export
   server.registerTool(
     'app_context_slim',
     {
-      title: 'Context Slimming & Router Export',
+      title: 'Context Slimming & Vault Isolation',
       description:
-        'App-only tool: preview/apply/restore workspace skills.json tiered exposure or generate an AERS-style Root Router bundle.',
+        'App-only tool: preview/apply/restore workspace skills.json, physically isolate/restore global L2 skills in SkillWeave Vault, or export an AERS-style Root Router bundle.',
       inputSchema: {
-        action: z.enum(['preview', 'apply', 'restore', 'export-router']),
+        action: z.enum([
+          'preview',
+          'apply',
+          'restore',
+          'export-router',
+          'vault-isolate',
+          'vault-restore',
+          'vault-status',
+        ]),
         packIds: z.array(z.string()).optional(),
         workspaceRoot: z.string().optional(),
         keepWorkflows: z.boolean().optional(),
@@ -298,7 +306,7 @@ export function registerAppTools(
     },
   );
 
-  // 8. Standardized Manifest IO & On-demand AI Semantic Proposals (M5 T5.2 / T5.3)
+  // 8. Standardized Manifest IO & On-demand AI Semantic Proposals
   server.registerTool(
     'app_manifest_and_ai',
     {
@@ -320,6 +328,31 @@ export function registerAppTools(
       });
       return {
         content: [{ type: 'text', text: `Action "${args.action}" completed.` }],
+        structuredContent: res as unknown as Record<string, unknown>,
+      };
+    },
+  );
+
+  // 9. Human-in-the-loop Pending Edge Proposals Queue
+  server.registerTool(
+    'app_manage_proposals',
+    {
+      title: 'Manage Pending Edge Proposals',
+      description:
+        'App-only tool: list, approve (commit into overlay.json), or reject agent-proposed Skill edges.',
+      inputSchema: {
+        action: z.enum(['list', 'approve', 'reject']),
+        proposalId: z.string().optional(),
+      },
+      _meta: APP_ONLY_META,
+    },
+    async (args) => {
+      const res = graphService.manageProposals({
+        action: args.action,
+        proposalId: args.proposalId,
+      });
+      return {
+        content: [{ type: 'text', text: `Proposal action "${args.action}" completed.` }],
         structuredContent: res as unknown as Record<string, unknown>,
       };
     },

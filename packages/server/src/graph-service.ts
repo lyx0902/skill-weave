@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   applyOverlayToGraph,
+  applyVaultIsolation,
   applyWorkspaceSlimmingPreset,
   buildAersRootRouterBundle,
   buildPipelineInvocation,
@@ -15,13 +16,20 @@ import {
   parseSkillPackManifest,
   previewContextSlimming,
   querySkillGraph,
+  querySkillGraphHybrid,
+  readAliasesDocument,
+  readVaultManifest,
   readWorkspaceRunState,
+  restoreVaultSkills,
   restoreWorkspaceFullMode,
   SkillParseCache,
   validateProposedEdge,
   type BuildInvocationInput,
   type BuiltInvocation,
+  type EdgeKind,
   type GraphQueryResult,
+  type PendingEdgeProposal,
+  type PipelineWorkspaceArtifactCheck,
   type QueryGraphOptions,
   type RunPreset,
   type SkillGraphSnapshot,
@@ -32,7 +40,14 @@ import {
   type WorkspaceRunState,
 } from '@skill-weave/core';
 import { assertPathWithinAllowedRoots, toFileUri, type ServerRuntimeConfig } from './paths.js';
-import { commitOverlayMutation, readOverlay, type OverlayMutationRequest } from './store.js';
+import {
+  addPendingProposal,
+  commitOverlayMutation,
+  readOverlay,
+  readPendingProposals,
+  removePendingProposal,
+  type OverlayMutationRequest,
+} from './store.js';
 
 export interface CompactGraphPayload {
   version: string;
@@ -59,6 +74,8 @@ export interface CompactGraphPayload {
     updatedAt: string;
   };
   runState: WorkspaceRunState | null;
+  vaultedCount: number;
+  pendingProposals: PendingEdgeProposal[];
 }
 
 export interface SkillDetailPayload {
@@ -125,11 +142,13 @@ export class SkillGraphService {
       includeDefaults: true,
     };
 
+    const vaultDir = this.config.scanConfigOverride?.vaultDir ?? join(this.config.dataDir, 'vault');
     const baseSnapshot = buildSkillGraph(
       {
         ...baseConfig,
         workspaceRoot: options?.workspaceRoot ?? baseConfig.workspaceRoot,
         forceRefresh: options?.forceRefresh ?? false,
+        vaultDir,
         packOverrides: {
           ...(baseConfig.packOverrides ?? {}),
           ...overlay.packOverrides,
@@ -142,6 +161,7 @@ export class SkillGraphService {
 
     this.lastSnapshot = snapshot;
     this.allowedRoots = new Set<string>();
+    this.allowedRoots.add(resolve(vaultDir));
     for (const node of snapshot.nodes) {
       if (node.dirPath) {
         this.allowedRoots.add(resolve(node.dirPath));
@@ -212,6 +232,8 @@ export class SkillGraphService {
         updatedAt: overlay.updatedAt,
       },
       runState,
+      vaultedCount: Object.keys(readVaultManifest(this.config.dataDir).entries).length,
+      pendingProposals: readPendingProposals(this.config.dataDir),
     };
   }
 
@@ -417,7 +439,7 @@ export class SkillGraphService {
   }
 
   contextSlimming(params: {
-    action: 'preview' | 'apply' | 'restore' | 'export-router';
+    action: 'preview' | 'apply' | 'restore' | 'export-router' | 'vault-isolate' | 'vault-restore' | 'vault-status';
     packIds?: string[];
     workspaceRoot?: string;
     keepWorkflows?: boolean;
@@ -429,10 +451,12 @@ export class SkillGraphService {
       : ['macro-pipeline', 'router'];
 
     if (params.action === 'preview') {
+      const vaultManifest = readVaultManifest(this.config.dataDir);
       return {
         action: 'preview',
         workspaceRoot: targetWs,
         preview: previewContextSlimming(snapshot, { packIds: params.packIds, keepRoles }),
+        vaultedCount: Object.keys(vaultManifest.entries).length,
       };
     }
     if (params.action === 'apply') {
@@ -443,6 +467,26 @@ export class SkillGraphService {
     if (params.action === 'restore') {
       const restored = restoreWorkspaceFullMode(targetWs);
       return { action: 'restore', ...restored };
+    }
+    if (params.action === 'vault-status') {
+      const manifest = readVaultManifest(this.config.dataDir);
+      return {
+        action: 'vault-status',
+        vaultedCount: Object.keys(manifest.entries).length,
+        entries: Object.values(manifest.entries),
+      };
+    }
+    if (params.action === 'vault-isolate') {
+      const preview = previewContextSlimming(snapshot, { packIds: params.packIds, keepRoles });
+      const result = applyVaultIsolation(this.config.dataDir, snapshot, preview);
+      const graph = this.getCompactGraph({ forceRefresh: true });
+      return { action: 'vault-isolate', ...result, graph };
+    }
+    if (params.action === 'vault-restore') {
+      const packId = params.packIds && params.packIds.length === 1 ? params.packIds[0] : undefined;
+      const result = restoreVaultSkills(this.config.dataDir, packId ? { packId } : undefined);
+      const graph = this.getCompactGraph({ forceRefresh: true });
+      return { action: 'vault-restore', ...result, graph };
     }
     const packId = params.packIds?.[0];
     const bundle = buildAersRootRouterBundle(snapshot, { packId });
@@ -513,10 +557,205 @@ export class SkillGraphService {
 
   searchGraph(query: string, options?: QueryGraphOptions): GraphQueryResult {
     const snapshot = this.ensureSnapshot();
-    return querySkillGraph(snapshot, query, options);
+    const aliases = readAliasesDocument(this.config.dataDir).aliases;
+    return querySkillGraph(snapshot, query, { aliases, ...options });
   }
 
-  resolvePipeline(skillName: string) {
+  async searchGraphHybrid(query: string, options?: QueryGraphOptions) {
+    const snapshot = this.ensureSnapshot();
+    const aliases = readAliasesDocument(this.config.dataDir).aliases;
+    return querySkillGraphHybrid(snapshot, query, {
+      aliases,
+      dataDir: this.config.dataDir,
+      workspaceRoot: this.lastWorkspaceRoot,
+      ...options,
+    });
+  }
+
+  /**
+   * Load full SKILL.md body (or a specific Markdown heading section) from active or vaulted skill roots.
+   */
+  loadSkillBody(skillId: string, section?: string): {
+    skillId: string;
+    name: string;
+    packId: string;
+    vaulted: boolean;
+    filePath: string;
+    sectionMatched?: string;
+    markdown: string;
+    truncated: boolean;
+  } {
+    const snapshot = this.ensureSnapshot();
+    const normalized = skillId.trim().toLowerCase().replace(/^\/+/, '');
+    const node = snapshot.nodes.find((n) => n.id === normalized || n.name.toLowerCase() === normalized);
+    if (!node || !node.filePath || node.role === 'ghost-missing') {
+      throw new Error(`Skill "${skillId}" not found or has no local SKILL.md.`);
+    }
+
+    const safePath = assertPathWithinAllowedRoots(node.filePath, this.allowedRoots);
+    if (!existsSync(safePath)) {
+      throw new Error(`SKILL.md file does not exist on disk: ${safePath}`);
+    }
+
+    let raw = readFileSync(safePath, 'utf8');
+    let sectionMatched: string | undefined;
+
+    if (section?.trim()) {
+      const needle = section.trim().toLowerCase();
+      const lines = raw.split(/\r?\n/);
+      let startIdx = -1;
+      let startDepth = 0;
+      for (let i = 0; i < lines.length; i += 1) {
+        const m = lines[i].match(/^(#{1,6})\s+(.+)$/);
+        if (!m) continue;
+        const headingText = m[2].trim();
+        if (headingText.toLowerCase().includes(needle)) {
+          startIdx = i;
+          startDepth = m[1].length;
+          sectionMatched = headingText;
+          break;
+        }
+      }
+      if (startIdx >= 0) {
+        let endIdx = lines.length;
+        for (let i = startIdx + 1; i < lines.length; i += 1) {
+          const m = lines[i].match(/^(#{1,6})\s+/);
+          if (m && m[1].length <= startDepth) {
+            endIdx = i;
+            break;
+          }
+        }
+        raw = lines.slice(startIdx, endIdx).join('\n').trim();
+      }
+    }
+
+    let truncated = false;
+    if (Buffer.byteLength(raw, 'utf8') > MAX_MARKDOWN_BYTES) {
+      raw = `${raw.slice(0, MAX_MARKDOWN_BYTES)}\n\n<!-- Truncated by SkillWeave -->`;
+      truncated = true;
+    }
+
+    return {
+      skillId: node.id,
+      name: node.name,
+      packId: node.packId,
+      vaulted: Boolean(node.vaulted),
+      filePath: safePath,
+      sectionMatched,
+      markdown: raw,
+      truncated,
+    };
+  }
+
+  proposeEdge(input: {
+    source: string;
+    target: string;
+    kind: EdgeKind;
+    reason: string;
+    label?: string;
+    artifact?: string;
+  }) {
+    const snapshot = this.ensureSnapshot();
+    const spec = {
+      source: input.source.trim().toLowerCase().replace(/^\/+/, ''),
+      target: input.target.trim().toLowerCase().replace(/^\/+/, ''),
+      kind: input.kind,
+      label: input.label,
+      provenance: 'llm-inferred' as const,
+    };
+    const check = validateProposedEdge(snapshot, spec);
+    if (!check.valid) {
+      return {
+        ok: false,
+        validationErrors: check.errors,
+        pendingCount: readPendingProposals(this.config.dataDir).length,
+      };
+    }
+
+    const { proposal, all, duplicate } = addPendingProposal(this.config.dataDir, {
+      source: spec.source,
+      target: spec.target,
+      kind: spec.kind,
+      label: input.label,
+      artifact: input.artifact,
+      reason: input.reason.trim(),
+      proposedBy: 'agent',
+    });
+
+    return {
+      ok: true,
+      duplicate,
+      proposal,
+      pendingCount: all.length,
+    };
+  }
+
+  manageProposals(params: { action: 'list' | 'approve' | 'reject'; proposalId?: string }) {
+    if (params.action === 'list') {
+      return {
+        action: 'list',
+        proposals: readPendingProposals(this.config.dataDir),
+      };
+    }
+
+    if (!params.proposalId) {
+      throw new Error('proposalId is required for approve/reject.');
+    }
+
+    const all = readPendingProposals(this.config.dataDir);
+    const target = all.find((p) => p.id === params.proposalId);
+    if (!target) {
+      return {
+        action: params.action,
+        ok: false,
+        error: `Proposal "${params.proposalId}" not found.`,
+        proposals: all,
+      };
+    }
+
+    if (params.action === 'reject') {
+      const { remaining } = removePendingProposal(this.config.dataDir, params.proposalId);
+      return {
+        action: 'reject',
+        ok: true,
+        proposals: remaining,
+        graph: this.getCompactGraph({ forceRefresh: false }),
+      };
+    }
+
+    const saved = this.saveOverlay({
+      addEdge: {
+        source: target.source,
+        target: target.target,
+        kind: target.kind,
+        label: target.label || target.artifact,
+        provenance: 'llm-inferred',
+      },
+      provenance: 'llm-inferred',
+      note: `Approved agent proposal: ${target.reason}`,
+    });
+
+    if (!saved.ok) {
+      return {
+        action: 'approve',
+        ok: false,
+        validationErrors: saved.validationErrors,
+        proposals: all,
+        graph: saved.graph,
+      };
+    }
+
+    const { remaining } = removePendingProposal(this.config.dataDir, params.proposalId);
+    return {
+      action: 'approve',
+      ok: true,
+      approved: target,
+      proposals: remaining,
+      graph: this.getCompactGraph({ forceRefresh: false }),
+    };
+  }
+
+  resolvePipeline(skillName: string, workspaceRoot?: string) {
     const snapshot = this.ensureSnapshot();
     const normalized = skillName.trim().toLowerCase().replace(/^\/+/, '');
     const node = snapshot.nodes.find((n) => n.id === normalized || n.name.toLowerCase() === normalized);
@@ -536,6 +775,7 @@ export class SkillGraphService {
           artifact: e.artifact,
           role: target?.role ?? 'ghost-missing',
           filePath: target?.filePath,
+          vaulted: Boolean(target?.vaulted),
           missing: !target || target.role === 'ghost-missing',
         };
       });
@@ -553,6 +793,7 @@ export class SkillGraphService {
           artifact: e.artifact,
           role: source?.role ?? 'atomic',
           filePath: source?.filePath,
+          vaulted: Boolean(source?.vaulted),
         };
       });
 
@@ -564,10 +805,85 @@ export class SkillGraphService {
           skillId: sid,
           role: target?.role ?? 'ghost-missing',
           filePath: target?.filePath,
+          vaulted: Boolean(target?.vaulted),
           missing: !target || target.role === 'ghost-missing',
         };
       }),
     }));
+
+    // Real-time workspace disk artifact & run-state check (GraSP automatic resume sensing)
+    let workspaceCheck:
+      | {
+          workspaceRoot: string;
+          artifacts: PipelineWorkspaceArtifactCheck[];
+          completedStages: number[];
+          recommendedResumeStage: { order: number; title: string; skills: string[] } | null;
+          runStateAdapters: string[];
+        }
+      | undefined;
+
+    const targetWs = workspaceRoot || this.lastWorkspaceRoot;
+    if (targetWs && existsSync(targetWs)) {
+      const runState = readWorkspaceRunState(targetWs, snapshot);
+      const seenPaths = new Set<string>();
+      const artifactChecks: PipelineWorkspaceArtifactCheck[] = [];
+
+      const checkArtifactPath = (relPath: string, stageTitle?: string, stageOrder?: number) => {
+        const cleaned = relPath.trim();
+        if (!cleaned || seenPaths.has(cleaned)) return;
+        seenPaths.add(cleaned);
+        const abs = resolve(targetWs, cleaned);
+        const exists = existsSync(abs);
+        artifactChecks.push({
+          path: cleaned,
+          stageTitle,
+          stageOrder,
+          exists,
+          resolvedPath: exists ? abs : undefined,
+        });
+      };
+
+      const completedStages: number[] = [];
+      let recommendedResumeStage: { order: number; title: string; skills: string[] } | null = null;
+
+      for (const st of [...stages].sort((a, b) => a.order - b.order)) {
+        let stageHasOutputs = false;
+        let allOutputsExist = true;
+        for (const out of st.outputs) {
+          stageHasOutputs = true;
+          checkArtifactPath(out, st.title, st.order);
+          if (!existsSync(resolve(targetWs, out.trim()))) {
+            allOutputsExist = false;
+          }
+        }
+        const stageDoneByAdapter =
+          st.skills.length > 0 &&
+          st.skills.every((sid) => runState.nodeStates[sid]?.status === 'done');
+
+        const isDone = stageDoneByAdapter || (stageHasOutputs && allOutputsExist);
+        if (isDone) {
+          completedStages.push(st.order);
+        } else if (!recommendedResumeStage) {
+          recommendedResumeStage = {
+            order: st.order,
+            title: st.title,
+            skills: st.skills,
+          };
+        }
+      }
+
+      for (const art of node.artifacts) {
+        checkArtifactPath(art.path, art.stage);
+      }
+
+      workspaceCheck = {
+        workspaceRoot: targetWs,
+        artifacts: artifactChecks,
+        completedStages,
+        recommendedResumeStage,
+        runStateAdapters: runState.adaptersMatched,
+      };
+    }
 
     return {
       skillId: node.id,
@@ -576,6 +892,7 @@ export class SkillGraphService {
       packId: node.packId,
       scope: node.scope,
       filePath: node.filePath,
+      vaulted: Boolean(node.vaulted),
       deprecated: Boolean(node.deprecated),
       supersededBy: node.supersededBy ?? null,
       description: node.description,
@@ -585,6 +902,7 @@ export class SkillGraphService {
       upstream,
       downstream,
       missingDependencies: downstream.filter((d) => d.missing).map((d) => d.skillId),
+      workspaceCheck,
     };
   }
 }

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { parseSkillMarkdown, type ParsedSkillDocument } from './ast-parser.js';
@@ -13,6 +13,8 @@ export interface DiscoveredSkill {
   sourceLabel: string;
   pluginName?: string;
   readOnly: boolean;
+  vaulted?: boolean;
+  originalDirPath?: string;
   mtimeMs: number;
   size: number;
   assets: SkillAssetInventory;
@@ -144,7 +146,14 @@ function readSkillsJsonConfig(baseDir: string): SkillsJsonFilter {
         if (typeof entry === 'string') {
           result.extraPaths.push(resolve(baseDir, entry));
         } else if (entry && typeof entry === 'object' && typeof (entry as { path?: unknown }).path === 'string') {
-          result.extraPaths.push(resolve(baseDir, (entry as { path: string }).path));
+          const obj = entry as { path: string; include_only?: unknown; exclude?: unknown };
+          result.extraPaths.push(resolve(baseDir, obj.path));
+          if (Array.isArray(obj.include_only) && !result.includeOnly) {
+            result.includeOnly = new Set(obj.include_only.filter((x): x is string => typeof x === 'string'));
+          }
+          if (Array.isArray(obj.exclude) && !result.exclude) {
+            result.exclude = new Set(obj.exclude.filter((x): x is string => typeof x === 'string'));
+          }
         }
       }
     }
@@ -415,6 +424,68 @@ export function scanSkillSources(
       const skill = loadSkillFromDir(candidateDir, root, cache, forceRefresh);
       if (skill && !discoveredById.has(skill.id)) {
         discoveredById.set(skill.id, skill);
+      }
+    }
+  }
+
+  // Also scan SkillWeave managed Vault directory (skills physically isolated from Harness auto-discovery)
+  if (config.vaultDir) {
+    const absVault = resolve(config.vaultDir);
+    if (existsSync(absVault)) {
+      const manifestPath = resolve(absVault, '..', 'vault-manifest.json');
+      let manifestEntries: Record<string, { originalDirPath?: string; packId?: string }> = {};
+      if (existsSync(manifestPath)) {
+        try {
+          const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+            entries?: Record<string, { originalDirPath?: string; packId?: string }>;
+          };
+          if (raw.entries && typeof raw.entries === 'object') {
+            manifestEntries = raw.entries;
+          }
+        } catch {
+          // ignore malformed manifest
+        }
+      }
+
+      let packDirs: Dirent[] = [];
+      try {
+        packDirs = readdirSync(absVault, { withFileTypes: true });
+      } catch {
+        packDirs = [];
+      }
+
+      for (const packEntry of packDirs) {
+        if (!packEntry.isDirectory()) continue;
+        const packDir = join(absVault, packEntry.name);
+        let skillDirs: Dirent[] = [];
+        try {
+          skillDirs = readdirSync(packDir, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const sEntry of skillDirs) {
+          if (!sEntry.isDirectory()) continue;
+          const skillDir = join(packDir, sEntry.name);
+          if (visitedDirs.has(skillDir)) continue;
+          visitedDirs.add(skillDir);
+
+          const skill = loadSkillFromDir(
+            skillDir,
+            {
+              dir: packDir,
+              scope: 'user-agents',
+              sourceLabel: `vault:${packEntry.name}`,
+              readOnly: false,
+            },
+            cache,
+            forceRefresh,
+          );
+          if (skill && !discoveredById.has(skill.id)) {
+            skill.vaulted = true;
+            skill.originalDirPath = manifestEntries[skill.id]?.originalDirPath;
+            discoveredById.set(skill.id, skill);
+          }
+        }
       }
     }
   }

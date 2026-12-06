@@ -88,7 +88,7 @@ export function registerModelTools(
       },
     },
     async (args) => {
-      const result = graphService.searchGraph(args.query, {
+      const result = await graphService.searchGraphHybrid(args.query, {
         packId: args.packId,
         limit: args.limit ?? 5,
       });
@@ -97,13 +97,16 @@ export function registerModelTools(
       if (result.matches.length === 0) {
         lines.push(`No matching skills found for "${args.query}".`);
       } else {
-        lines.push(`Top ${result.matches.length} SkillGraph match(es) for "${args.query}":`);
+        lines.push(
+          `Top ${result.matches.length} SkillGraph match(es) for "${args.query}" (${result.hybridMode}):`,
+        );
         for (const m of result.matches) {
           const depFlag = m.deprecated
             ? ` [DEPRECATED${m.supersededBy ? ` -> /${m.supersededBy}` : ''}]`
             : '';
+          const vaultFlag = m.vaulted ? ' [VAULTED — use load_skill_body]' : '';
           lines.push(
-            `- ${m.skillId} (${m.role}, pack=${m.packId}, score=${m.score})${depFlag}: ${m.filePath ?? 'no path'}`,
+            `- ${m.skillId} (${m.role}, pack=${m.packId}, score=${m.score})${depFlag}${vaultFlag}: ${m.filePath ?? 'no path'}`,
           );
         }
       }
@@ -128,19 +131,23 @@ export function registerModelTools(
     },
   );
 
-  // 3. Structured Pipeline Topology Resolver
+  // 3. Structured Pipeline Topology Resolver + Workspace Artifact Gate Check
   server.registerTool(
     'resolve_skill_pipeline',
     {
       title: 'Resolve Skill Pipeline',
       description:
-        'Resolve a Skill or multi-stage Pipeline into its ordered stages, direct upstream/downstream dependencies, artifact contracts, parameters, and exact local SKILL.md paths.',
+        'Resolve a Skill or multi-stage Pipeline into ordered stages, upstream/downstream dependencies, artifact contracts, parameters, and live disk artifact status (identifying which stage to resume from when workspaceRoot is available).',
       inputSchema: {
         skillName: z.string().min(1).describe('Skill or Pipeline name/ID (e.g. "paper-writing", "design").'),
+        workspaceRoot: z
+          .string()
+          .optional()
+          .describe('Optional project root path to check disk artifacts and recommend a resume stage.'),
       },
     },
     async (args) => {
-      const resolved = graphService.resolvePipeline(args.skillName);
+      const resolved = graphService.resolvePipeline(args.skillName, args.workspaceRoot);
       if (!resolved) {
         return {
           isError: true,
@@ -149,7 +156,7 @@ export function registerModelTools(
       }
 
       const lines = [
-        `Skill: ${resolved.skillId} (${resolved.role}, pack=${resolved.packId})`,
+        `Skill: ${resolved.skillId} (${resolved.role}, pack=${resolved.packId})${resolved.vaulted ? ' [VAULTED]' : ''}`,
         `Path: ${resolved.filePath ?? 'N/A'}`,
       ];
       if (resolved.deprecated) {
@@ -170,17 +177,124 @@ export function registerModelTools(
           `Downstream (${resolved.downstream.length}): ` +
             resolved.downstream
               .slice(0, 15)
-              .map((d) => `${d.kind}->${d.skillId}${d.missing ? '[MISSING]' : ''}`)
+              .map((d) => `${d.kind}->${d.skillId}${d.missing ? '[MISSING]' : d.vaulted ? '[VAULTED]' : ''}`)
               .join(', '),
         );
       }
       if (resolved.missingDependencies.length > 0) {
         lines.push(`Missing dependencies: ${resolved.missingDependencies.join(', ')}`);
       }
+      if (resolved.workspaceCheck) {
+        const wc = resolved.workspaceCheck;
+        if (wc.artifacts.length > 0) {
+          lines.push(
+            `Disk Artifacts (${wc.workspaceRoot}): ` +
+              wc.artifacts.map((a) => `${a.path}[${a.exists ? 'EXISTS' : 'MISSING'}]`).join(', '),
+          );
+        }
+        if (wc.recommendedResumeStage) {
+          lines.push(
+            `Recommended Resume Stage: #${wc.recommendedResumeStage.order} ${wc.recommendedResumeStage.title}` +
+              (wc.completedStages.length > 0 ? ` (skip completed stages: ${wc.completedStages.join(', ')})` : ''),
+          );
+        }
+      }
 
       return {
         content: [{ type: 'text', text: lines.join('\n') }],
         structuredContent: resolved as unknown as Record<string, unknown>,
+      };
+    },
+  );
+
+  // 4. On-Demand Skill Body Loader (works seamlessly for both active and physically Vaulted skills)
+  server.registerTool(
+    'load_skill_body',
+    {
+      title: 'Load Skill Body',
+      description:
+        'Load the SKILL.md instructions of a specific Skill (including skills physically isolated inside SkillWeave Vault). Pass optional `section` heading keyword to load only that section and save context tokens.',
+      inputSchema: {
+        skillId: z.string().min(1).describe('Skill ID or name (e.g. "paper-poster-html", "ui-styling").'),
+        section: z
+          .string()
+          .optional()
+          .describe('Optional Markdown heading keyword to extract only a specific section.'),
+      },
+    },
+    async (args) => {
+      try {
+        const loaded = graphService.loadSkillBody(args.skillId, args.section);
+        const header = [
+          `# Loaded Skill: ${loaded.skillId} (pack=${loaded.packId}${loaded.vaulted ? ', vaulted=true' : ''})`,
+          `Path: ${loaded.filePath}`,
+          loaded.sectionMatched ? `Section: ${loaded.sectionMatched}` : undefined,
+          '',
+        ]
+          .filter((x) => x !== undefined)
+          .join('\n');
+
+        return {
+          content: [{ type: 'text', text: `${header}${loaded.markdown}` }],
+          structuredContent: loaded as unknown as Record<string, unknown>,
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }],
+        };
+      }
+    },
+  );
+
+  // 5. Semi-Automatic SkillDAG Edge Proposal Queue (validated against cycles/contradictions; awaits human approval)
+  server.registerTool(
+    'propose_skill_edge',
+    {
+      title: 'Propose Skill Edge',
+      description:
+        'Propose a newly discovered dependency, sequence, or conflict edge between two Skills during execution. Proposals are validated against cycles/contradictions and queued for human approval in SkillWeave without modifying overlay.json directly.',
+      inputSchema: {
+        source: z.string().min(1).describe('Source skill ID.'),
+        target: z.string().min(1).describe('Target skill ID.'),
+        kind: z
+          .enum(['sequence', 'branch', 'route', 'requires', 'calls', 'artifact_flow', 'supersedes', 'conflicts_with', 'similar_to'])
+          .describe('Typed edge kind.'),
+        reason: z.string().min(3).describe('Concise explanation of why this relationship was discovered.'),
+        label: z.string().optional().describe('Optional short edge label.'),
+        artifact: z.string().optional().describe('Optional handoff artifact filename (e.g. "MASTER.md").'),
+      },
+    },
+    async (args) => {
+      const res = graphService.proposeEdge({
+        source: args.source,
+        target: args.target,
+        kind: args.kind,
+        reason: args.reason,
+        label: args.label,
+        artifact: args.artifact,
+      });
+
+      if (!res.ok) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Edge proposal rejected by SkillDAG invariant check: ${(res.validationErrors ?? []).join('; ')}`,
+            },
+          ],
+          structuredContent: res as unknown as Record<string, unknown>,
+        };
+      }
+
+      const msg = res.duplicate
+        ? `Proposal ${args.source} --${args.kind}--> ${args.target} is already pending user approval (${res.pendingCount} pending).`
+        : `Queued edge proposal "${args.source} --${args.kind}--> ${args.target}" for user approval in SkillWeave (${res.pendingCount} pending).`;
+
+      return {
+        content: [{ type: 'text', text: msg }],
+        structuredContent: res as unknown as Record<string, unknown>,
       };
     },
   );

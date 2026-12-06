@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   callBuildInvocation,
   callContextSlim,
+  callManageProposals,
   callManifestAndAi,
   callSaveOverlay,
   copyTextToClipboard,
@@ -69,6 +70,26 @@ export function OverlayEditorPanel({
 
   const outgoingEdges = graph.edges.filter((e) => e.source === node.id);
   const opCount = graph.overlay?.operationCount ?? 0;
+  const pendingProposals = graph.pendingProposals ?? [];
+
+  const handleProposal = async (proposalId: string, action: 'approve' | 'reject') => {
+    if (!app) return;
+    setBusy(true);
+    setValidationError(null);
+    try {
+      const res = await callManageProposals(app, { action, proposalId });
+      if (res.ok === false) {
+        setValidationError((res.validationErrors ?? [res.error || 'Proposal action failed']).join('\n'));
+      } else if (res.graph) {
+        onGraphUpdated(res.graph);
+        onStatusToast(action === 'approve' ? t.btnApprove : t.btnReject);
+      }
+    } catch (err) {
+      setValidationError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const runMutation = async (
     payload: Parameters<typeof callSaveOverlay>[1],
@@ -97,6 +118,43 @@ export function OverlayEditorPanel({
       {validationError && (
         <div className="sw-alert sw-alert--err">
           <strong>{t.invariantRejected}</strong> {validationError}
+        </div>
+      )}
+
+      {/* Pending Agent Edge Proposals (Human-in-the-loop Approval Queue) */}
+      {pendingProposals.length > 0 && (
+        <div className="sw-section">
+          <h3 className="sw-section-title">
+            {t.pendingProposalsTitle} ({pendingProposals.length})
+          </h3>
+          <div className="sw-step-list">
+            {pendingProposals.map((p) => (
+              <div key={p.id} className="sw-step-card">
+                <code className="sw-asset-path">
+                  {p.source} --{p.kind}--&gt; {p.target}
+                </code>
+                <p className="sw-muted">{p.reason}</p>
+                <div className="sw-action-row">
+                  <button
+                    type="button"
+                    className="sw-btn sw-btn--primary sw-btn--xs"
+                    disabled={busy}
+                    onClick={() => void handleProposal(p.id, 'approve')}
+                  >
+                    {t.btnApprove}
+                  </button>
+                  <button
+                    type="button"
+                    className="sw-btn sw-btn--xs"
+                    disabled={busy}
+                    onClick={() => void handleProposal(p.id, 'reject')}
+                  >
+                    {t.btnReject}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -662,10 +720,64 @@ export function StudioModal({
                     </div>
                   )}
 
+                  <p className="sw-muted">{t.vaultIsolatedHint}</p>
+
                   <div className="sw-action-row">
                     <button
                       type="button"
                       className="sw-btn sw-btn--primary"
+                      disabled={busy || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        setBusy(true);
+                        try {
+                          const res = await callContextSlim(app, {
+                            action: 'vault-isolate',
+                            packIds: selectedPackId === '__all__' ? undefined : [selectedPackId],
+                            keepWorkflows,
+                          });
+                          if (res.graph) onGraphUpdated(res.graph);
+                          onStatusToast(
+                            `Vaulted ${res.movedCount ?? 0} skill(s) (-${formatTokenCount(res.savedPromptTokens ?? 0)} tok).`,
+                          );
+                        } catch (err) {
+                          onStatusToast(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t.btnVaultIsolate}
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-btn"
+                      disabled={busy || !app || (graph.vaultedCount ?? 0) === 0}
+                      onClick={async () => {
+                        if (!app) return;
+                        setBusy(true);
+                        try {
+                          const res = await callContextSlim(app, {
+                            action: 'vault-restore',
+                            packIds: selectedPackId === '__all__' ? undefined : [selectedPackId],
+                          });
+                          if (res.graph) onGraphUpdated(res.graph);
+                          onStatusToast(`Restored ${res.restoredCount ?? 0} vaulted skill(s).`);
+                        } catch (err) {
+                          onStatusToast(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t.btnVaultRestore} ({graph.vaultedCount ?? 0})
+                    </button>
+                  </div>
+
+                  <div className="sw-action-row">
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn--sm"
                       disabled={busy || !app}
                       onClick={async () => {
                         if (!app) return;
@@ -688,7 +800,7 @@ export function StudioModal({
                     </button>
                     <button
                       type="button"
-                      className="sw-btn"
+                      className="sw-btn sw-btn--sm"
                       disabled={busy || !app}
                       onClick={async () => {
                         if (!app) return;
@@ -705,7 +817,7 @@ export function StudioModal({
                     </button>
                     <button
                       type="button"
-                      className="sw-btn"
+                      className="sw-btn sw-btn--sm"
                       disabled={busy || !app}
                       onClick={async () => {
                         if (!app) return;

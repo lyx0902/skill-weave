@@ -298,7 +298,8 @@ describe('M4 & M5 Core Engines', () => {
     const applied = applyWorkspaceSlimmingPreset(root, preview);
     expect(existsSync(applied.backupPath)).toBe(true);
     const written = JSON.parse(readFileSync(applied.skillsJsonPath, 'utf8'));
-    expect(written.include_only).toContain('research-pipeline');
+    expect(written.entries[0].path).toBe('.agents/skills');
+    expect(written.entries[0].include_only).toContain('research-pipeline');
 
     const restored = restoreWorkspaceFullMode(root);
     expect(restored.restored).toBe(true);

@@ -162,12 +162,12 @@ flowchart TD
 
 ## 5. MCP 服务端与交互协议（`@skill-weave/server`）
 
-### 5.1 模型工具 vs UI 私有工具（3 + 8 可见性分层）
+### 5.1 模型工具 vs UI 私有工具（5 + 9 可见性分层）
 
 | 分层 | 工具清单 | 设计目的 |
 | :--- | :--- | :--- |
-| **Model 可见（3 个）** | `open_skill_hub`<br>`search_skill_graph`<br>`resolve_skill_pipeline` | 供 AI Agent 打开工作台、先查图再按需只读 1–2 个 `SKILL.md`、以及获取多阶段管线的有序步骤与缺失告警。 |
-| **App 私有（8 个）** | `app_ping`<br>`app_scan_graph`<br>`app_read_skill_detail`<br>`app_save_overlay`<br>`app_build_invocation`<br>`app_read_run_state`<br>`app_context_slim`<br>`app_manifest_and_ai` | 全部标注 `_meta.ui.visibility = ["app"]`，仅供 MCP App 前端调用，完全不进入大模型的 Tool Schema 列表。 |
+| **Model 可见（5 个）** | `open_skill_hub`<br>`search_skill_graph`<br>`resolve_skill_pipeline`<br>`load_skill_body`<br>`propose_skill_edge` | 供 AI Agent 打开工作台、执行 BM25/双语/可选 BGE-M3 混合查图、解析管线并实检磁盘产物断点、按需拉取激活或 Vault 隔离目录中的 `SKILL.md` 正文，以及提交经无环校验的新边提案至待审队列。 |
+| **App 私有（9 个）** | `app_ping`<br>`app_scan_graph`<br>`app_read_skill_detail`<br>`app_save_overlay`<br>`app_build_invocation`<br>`app_read_run_state`<br>`app_context_slim`<br>`app_manifest_and_ai`<br>`app_manage_proposals` | 全部标注 `_meta.ui.visibility = ["app"]`，仅供 MCP App 前端调用，完全不进入大模型的 Tool Schema 列表。 |
 
 ### 5.2 端到端交互时序
 

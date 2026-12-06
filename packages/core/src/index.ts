@@ -4,6 +4,7 @@ export * from './scanner.js';
 export * from './role-classifier.js';
 export * from './pack-clusterer.js';
 export * from './health-checker.js';
+export * from './semantic-search.js';
 export * from './graph-query.js';
 export * from './graph-builder.js';
 export * from './command-builder.js';

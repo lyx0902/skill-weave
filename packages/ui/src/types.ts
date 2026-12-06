@@ -100,6 +100,8 @@ export interface UiSkillNode {
     bodyTokens: number;
   };
   readOnly: boolean;
+  vaulted?: boolean;
+  originalDirPath?: string;
   headingCount?: number;
 }
 
@@ -219,6 +221,18 @@ export interface UiContextSlimPreview {
   reductionPercent: number;
 }
 
+export interface UiPendingProposal {
+  id: string;
+  source: string;
+  target: string;
+  kind: EdgeKind;
+  label?: string;
+  artifact?: string;
+  reason: string;
+  proposedAt: string;
+  proposedBy: 'agent' | 'ai-assist';
+}
+
 export interface GraphPayload {
   version: string;
   generatedAt: string;
@@ -239,6 +253,8 @@ export interface GraphPayload {
     updatedAt: string;
   };
   runState?: UiWorkspaceRunState | null;
+  vaultedCount?: number;
+  pendingProposals?: UiPendingProposal[];
 }
 
 export interface UiSkillDetail {

@@ -8,3 +8,6 @@ packages/*/dist/
 Thumbs.db
 coverage/
 *.log
+.env
+.env.local
+.env.*.local

@@ -3,7 +3,7 @@
   <h1>SkillWeave</h1>
   <p><strong>Native Multi-Level Skill Graph Manager &amp; Visual Pipeline Orchestrator for Antigravity</strong></p>
   <p>Multi-source incremental scanning, 4-layer typed dependency graphs, 5-dimension static health diagnostics, cross-pack Weave templates, parameterized runner &amp; subgraph resume, context slimming, bilingual UI, standalone CLI</p>
-  <p>v0.1.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p>v0.2.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><a href="README.md">简体中文</a> | <strong>English</strong></p>
   <p>
     <a href="#interface-preview">Interface Preview</a> |
@@ -20,7 +20,7 @@
   <img src="docs/images/hero-workbench.png" alt="SkillWeave Full-Page Workbench Preview" width="100%" />
 </p>
 
-> Mounted natively inside Antigravity via the official MCP App protocol (`global` full-page view + `aux_pane` conversation side pane). Scans local multi-source `SKILL.md` collections read-only and stores all custom grouping, manual edges, and workflow templates separately in `overlay.json` — **never modifying any original Skill files**.
+> Mounted natively inside Antigravity via the official MCP App protocol (`global` full-page view + `aux_pane` side pane), and **fully portable to Claude Code, Codex CLI, and Cursor** via standard stdio MCP + Physical Vault Isolation + standalone CLI / AERS Root Router export. Scans local `SKILL.md` libraries read-only and stores custom grouping, edges, and templates separately in `overlay.json` — **never modifying any original Skill files**.
 
 ---
 
@@ -129,7 +129,7 @@ npm run install:plugin
 
 ### Option 3: Zero-Build Release ZIP (No `npm install` Needed)
 
-Download `skill-weave-v0.1.0.zip` from Releases (or generate it via `npm run package:release`), unzip it, and run the bundled installer script (or copy the extracted `skill-weave/` folder into `~/.gemini/config/plugins/skill-weave/`), then restart Antigravity:
+Download `skill-weave-v0.2.0.zip` from Releases (or generate it via `npm run package:release`), unzip it, and run the bundled installer script (or copy the extracted `skill-weave/` folder into `~/.gemini/config/plugins/skill-weave/`), then restart Antigravity:
 
 ```powershell
 # Windows (PowerShell)
@@ -158,28 +158,62 @@ sh ./install.sh
 
 ## MCP Tool Design for Agents
 
-To keep model context lean, SkillWeave separates **model-visible tools** from **UI-private tools**:
+To keep model context lean, SkillWeave separates **5 concise model-visible tools** from **9 UI-private tools**:
 
 | Visibility | Tool Name | Purpose |
 | :--- | :--- | :--- |
-| **Model-visible (3 only)** | `open_skill_hub` | Opens the interactive SkillWeave workbench, optionally focused on a specific `packId` or `skillName` |
-| **Model-visible** | `search_skill_graph` | Typed Skill graph search returning ranked matches, exact local `SKILL.md` paths, prerequisites, parent stage context, and deprecation/conflict alerts so the agent loads only 1–2 relevant files |
-| **Model-visible** | `resolve_skill_pipeline` | Resolves a pipeline or router into ordered stages, upstream/downstream edges, artifact contracts, parameters, and missing dependency warnings |
-| **App-only (8 tools)** | `app_ping`, `app_scan_graph`, `app_read_skill_detail`, `app_save_overlay`, `app_build_invocation`, `app_read_run_state`, `app_context_slim`, `app_manifest_and_ai` | Restricted to `visibility: ["app"]` for workbench UI interactions — zero extra tool schema overhead in model prompts |
+| **Model-visible** | `open_skill_hub` | Opens the interactive SkillWeave workbench, optionally focused on a specific `packId` or `skillName` |
+| **Model-visible** | `search_skill_graph` | **Field-weighted BM25 + bilingual Chinese/English bridge + offline aliases + optional BGE-M3 RRF hybrid search**, returning paths, prerequisites, stage context, and deprecation/conflict alerts |
+| **Model-visible** | `resolve_skill_pipeline` | Resolves ordered stages and dependencies, and when `workspaceRoot` is provided, **checks live disk artifact status (`EXISTS`/`MISSING`)** and outputs a recommended resume stage |
+| **Model-visible** | `load_skill_body` | Safely loads full `SKILL.md` instructions (or a single Markdown `section`) for both active and **physically Vaulted** skills |
+| **Model-visible** | `propose_skill_edge` | Lets agents propose newly discovered dependency/conflict edges during execution; validated against cycles/contradictions and queued for human approval without mutating `overlay.json` |
+| **App-only (9 tools)** | `app_ping`, `app_scan_graph`, `app_read_skill_detail`, `app_save_overlay`, `app_build_invocation`, `app_read_run_state`, `app_context_slim`, `app_manifest_and_ai`, `app_manage_proposals` | Restricted to `visibility: ["app"]` for workbench UI interactions — zero extra tool schema overhead in model prompts |
 
 ---
 
-## Standalone CLI & CI Integration
+## Paired Benchmark (114 Real Skills · 45 Five-Category Queries)
 
-`dist/cli.mjs` packages the core engine as a zero-host CLI usable in CI pipelines or any external Agent Harness:
+Measured via `node scripts/eval-paired.mjs --hybrid` across 114 real installed skills (12 colloquial Chinese intents, 10 fuzzy English descriptions, 8 deprecation/missing-dependency checks, 10 cross-pack multi-stage pipeline queries, plus 5 hard zero-bridge Chinese semantic queries):
+
+| Metric | v0.1 Legacy Literal | v0.2 BM25 + Bridge | v0.2 + BGE-M3 Hybrid (RRF) |
+| :--- | :---: | :---: | :---: |
+| **Top-1 Accuracy** | 55.6% (25/45) | 80.0% (36/45) | **91.1% (41/45)** |
+| **Ret@5 Recall** | 68.9% (31/45) | 88.9% (40/45) | **97.8% (44/45)** |
+| **MRR@5** | 0.611 | 0.835 | **0.941** |
+| **Colloquial Chinese Top-1 / Ret@5** | 50.0% Ret@5 | 100.0% Ret@5 | **100.0% / 100.0% (12/12)** |
+| **Zero-Bridge Hard Chinese Ret@5** | 0.0% (0/5) | 0.0% (0/5) | **80.0% (4/5)** |
+| **Deprecation / Missing-Dep Catch** | - | **100.0% (7/7)** | **100.0% (7/7)** |
+| **Local Scoring Latency** | 1.23 ms | 3.79 ms | **4.06 ms** (cached vectors) |
+| **First-Turn Prompt Tokens (All / ARIS)** | 9,493 / 6,455 tok | **1,389 / 1,129 tok** | **-85.4% / -82.5%** |
+
+> Optional upgrade: copy [.env.example](.env.example) to `.env` (in workspace root or `~/.gemini/antigravity/plugin_data/skill-weave/.env`) with any OpenAI-compatible **BGE-M3** embedding API to enable cached `BM25 + BGE-M3` RRF hybrid search (~3.6s one-time warm-up for 114 skills with HTTP 429 retry & disk checkpointing; falls back seamlessly to pure local BM25 when unconfigured).
+
+---
+
+## Cross-Harness Setup (Claude Code / Codex / Cursor) & Standalone CLI
+
+Both the stdio MCP server (`dist/server.mjs`) and standalone CLI (`dist/cli.mjs`) are host-agnostic and plug directly into **Claude Code, Codex CLI, or Cursor**:
+
+```json
+{
+  "mcpServers": {
+    "skill-weave": {
+      "command": "node",
+      "args": ["/path/to/skill-weave/dist/server.mjs", "--data-dir=/path/to/skill-weave-data"]
+    }
+  }
+}
+```
+
+Combine **Physical Vault Isolation + `load_skill_body`** or **AERS Root Router Export** for real, harness-independent prompt token savings:
 
 ```bash
 # Scan local skills & print Pack / Token summary (or --json for programmatic use)
 node dist/cli.mjs scan
 node dist/cli.mjs scan --workspace /path/to/repo --json
 
-# SkillDAG-style typed graph search (matches, prerequisites, stageContext, conflicts)
-node dist/cli.mjs search "frontend design" --json
+# Typed graph search (BM25 + bilingual bridge, prerequisites, stageContext, conflicts)
+node dist/cli.mjs search "make my dashboard dark mode and accessible" --json
 
 # Export topology as Mermaid flowchart or Graphviz DOT
 node dist/cli.mjs graph --pack aris --format mermaid

@@ -120,6 +120,8 @@ export interface SkillNode {
   sharedRefs: string[];
   tokens: SkillTokenFootprint;
   readOnly: boolean;
+  vaulted?: boolean;
+  originalDirPath?: string;
 }
 
 export interface SkillEdge {
@@ -206,6 +208,8 @@ export interface GraphQueryMatch {
   filePath?: string;
   deprecated?: boolean;
   supersededBy?: string;
+  vaulted?: boolean;
+  matchedBy?: Array<'bm25' | 'alias' | 'bilingual' | 'vector'>;
 }
 
 export interface GraphQueryPrerequisite {
@@ -253,6 +257,7 @@ export interface ScanSourceConfig {
   includeDefaults?: boolean;
   forceRefresh?: boolean;
   packOverrides?: Record<string, string>;
+  vaultDir?: string;
 }
 
 // --- Milestone 4: Overlay, Weave Templates, Run Presets & Runtime State ---
@@ -396,4 +401,53 @@ export interface ContextSlimmingPreview {
   afterPromptTokens: number;
   savedTokens: number;
   reductionPercent: number;
+}
+
+// --- v0.2: Hybrid Semantic Search, Physical Vault Isolation & Pending Edge Proposals ---
+
+export interface SkillAliasesDocument {
+  version: 1;
+  updatedAt: string;
+  aliases: Record<string, string[]>;
+}
+
+export interface BgeM3EmbeddingConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
+}
+
+export interface VaultSkillRecord {
+  skillId: string;
+  packId: string;
+  originalDirPath: string;
+  vaultDirPath: string;
+  movedAt: string;
+}
+
+export interface VaultManifest {
+  version: 1;
+  updatedAt: string;
+  entries: Record<string, VaultSkillRecord>;
+}
+
+export interface PendingEdgeProposal {
+  id: string;
+  source: string;
+  target: string;
+  kind: EdgeKind;
+  label?: string;
+  artifact?: string;
+  reason: string;
+  proposedAt: string;
+  proposedBy: 'agent' | 'ai-assist';
+}
+
+export interface PipelineWorkspaceArtifactCheck {
+  path: string;
+  stageTitle?: string;
+  stageOrder?: number;
+  exists: boolean;
+  resolvedPath?: string;
 }

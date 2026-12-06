@@ -193,10 +193,18 @@ export interface I18nMessages {
   hiddenL2Hint: string;
   btnApplySlim: string;
   btnRestoreFull: string;
+  btnVaultIsolate: string;
+  btnVaultRestore: string;
+  vaultIsolatedHint: string;
   btnExportRouter: string;
   aersRouterTitle: string;
   btnCopySkillMd: string;
   btnCopyCatalog: string;
+
+  pendingProposalsTitle: string;
+  btnApprove: string;
+  btnReject: string;
+  vaultTag: string;
 
   manifestSectionTitle: string;
   btnExportPackJson: string;
@@ -391,13 +399,21 @@ const EN_MESSAGES: I18nMessages = {
   keepWorkflowsLabel: 'Also keep L1 Workflows exposed (unchecked = L0 Macro-Pipelines & Routers only)',
   projectedSavingsTitle: 'Projected Token Savings:',
   skillsExposedUnit: 'skills exposed',
-  hiddenL2Hint: 'Hidden L2 skills stay accessible via search_skill_graph & resolve_skill_pipeline.',
-  btnApplySlim: 'Apply Slim Preset (.agents/skills.json)',
-  btnRestoreFull: 'Restore Full Mode',
+  hiddenL2Hint: 'Hidden L2 skills stay accessible via search_skill_graph & load_skill_body.',
+  btnApplySlim: 'Workspace Soft Filter (.agents/skills.json)',
+  btnRestoreFull: 'Restore Workspace skills.json',
+  btnVaultIsolate: 'Hard Vault Isolate (Cross-Harness)',
+  btnVaultRestore: 'Restore Vaulted Skills',
+  vaultIsolatedHint: 'Physically moves hidden global L2 skills into SkillWeave Vault so Antigravity, Claude Code, Codex & Cursor stop injecting them on turn 1. Agents still read them on demand via load_skill_body.',
   btnExportRouter: 'Export AERS Root Router',
   aersRouterTitle: 'AERS Root Router SKILL.md',
   btnCopySkillMd: 'Copy SKILL.md',
   btnCopyCatalog: 'Copy catalog/skills.json',
+
+  pendingProposalsTitle: 'Pending Agent Edge Proposals',
+  btnApprove: 'Approve',
+  btnReject: 'Reject',
+  vaultTag: 'VAULT',
 
   manifestSectionTitle: 'Shareable skill-pack.json Import / Export',
   btnExportPackJson: 'Export Pack JSON',
@@ -592,13 +608,21 @@ const ZH_MESSAGES: I18nMessages = {
   keepWorkflowsLabel: '同时保留 L1 工作流暴露（不勾选则仅保留 L0 主流水线与路由器）',
   projectedSavingsTitle: '预计首轮 Token 节省：',
   skillsExposedUnit: '个 Skill 暴露',
-  hiddenL2Hint: '隐藏的 L2 子 Skill 仍可通过 search_skill_graph 与 resolve_skill_pipeline 按需精准读取。',
-  btnApplySlim: '应用精简 Preset（写入 .agents/skills.json）',
-  btnRestoreFull: '一键还原全量模式',
+  hiddenL2Hint: '隔离后的 L2 子 Skill 仍可通过 search_skill_graph 与 load_skill_body 按需拉取正文。',
+  btnApplySlim: '工作区软过滤（.agents/skills.json）',
+  btnRestoreFull: '还原工作区 skills.json',
+  btnVaultIsolate: '物理 Vault 硬隔离（推荐 · 全平台真生效）',
+  btnVaultRestore: '一键还原已隔离 Skill',
+  vaultIsolatedHint: '将隐藏的全局 L2 原子 Skill 安全移入 SkillWeave 托管保险库，使 Antigravity / Claude Code / Codex / Cursor 彻底不再注入首轮上下文，同时支持一键 100% 原位恢复。',
   btnExportRouter: '导出 AERS 风格根路由',
   aersRouterTitle: 'AERS 根路由 SKILL.md 预览',
   btnCopySkillMd: '复制 SKILL.md',
   btnCopyCatalog: '复制 catalog/skills.json',
+
+  pendingProposalsTitle: '待审批的 Agent 边提案',
+  btnApprove: '批准入图',
+  btnReject: '驳回',
+  vaultTag: '已隔离',
 
   manifestSectionTitle: '可分享的 skill-pack.json 清单导入 / 导出',
   btnExportPackJson: '导出套件 JSON',

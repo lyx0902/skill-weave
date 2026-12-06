@@ -100,7 +100,14 @@ export async function callSaveOverlay(
 export async function callContextSlim(
   app: App,
   params: {
-    action: 'preview' | 'apply' | 'restore' | 'export-router';
+    action:
+      | 'preview'
+      | 'apply'
+      | 'restore'
+      | 'export-router'
+      | 'vault-isolate'
+      | 'vault-restore'
+      | 'vault-status';
     packIds?: string[];
     workspaceRoot?: string;
     keepWorkflows?: boolean;
@@ -112,6 +119,13 @@ export async function callContextSlim(
   backupPath?: string;
   restored?: boolean;
   mode?: string;
+  movedCount?: number;
+  restoredCount?: number;
+  vaultedCount?: number;
+  totalVaultedCount?: number;
+  remainingVaultedCount?: number;
+  savedPromptTokens?: number;
+  graph?: GraphPayload;
   bundle?: { rootSkillMd: string; catalogJson: string; skillCount: number; packName: string };
 }> {
   const result = await app.callServerTool({
@@ -120,6 +134,34 @@ export async function callContextSlim(
   });
   if (result.isError) {
     throw new Error(extractTextError(result) || 'app_context_slim failed');
+  }
+  return result.structuredContent as never;
+}
+
+export async function callManageProposals(
+  app: App,
+  params: { action: 'list' | 'approve' | 'reject'; proposalId?: string },
+): Promise<{
+  action: string;
+  ok?: boolean;
+  error?: string;
+  validationErrors?: string[];
+  proposals?: Array<{
+    id: string;
+    source: string;
+    target: string;
+    kind: EdgeKind;
+    reason: string;
+    proposedAt: string;
+  }>;
+  graph?: GraphPayload;
+}> {
+  const result = await app.callServerTool({
+    name: 'app_manage_proposals',
+    arguments: params,
+  });
+  if (result.isError) {
+    throw new Error(extractTextError(result) || 'app_manage_proposals failed');
   }
   return result.structuredContent as never;
 }

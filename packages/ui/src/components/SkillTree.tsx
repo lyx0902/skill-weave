@@ -167,6 +167,7 @@ export function SkillTree({
           </span>
 
           {edgeBadge && <span className="sw-mini-tag">{edgeBadge}</span>}
+          {node.vaulted && <span className="sw-mini-tag">{t.vaultTag}</span>}
           {node.deprecated && <span className="sw-mini-tag sw-mini-tag--warn">DEP</span>}
           {node.role === 'ghost-missing' && <span className="sw-mini-tag sw-mini-tag--err">MISS</span>}
           {!node.deprecated && node.role !== 'ghost-missing' && hasAlert && (

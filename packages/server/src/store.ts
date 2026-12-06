@@ -7,6 +7,7 @@ import {
   undoLastOverlayOperation,
   type OverlayEdgeSpec,
   type OverlayOperation,
+  type PendingEdgeProposal,
   type RunPreset,
   type SkillOverlayDocument,
   type WeaveTemplate,
@@ -198,4 +199,64 @@ export function commitOverlayMutation(dataDir: string, req: OverlayMutationReque
   const nextDoc = replayOverlayOperations(allOps);
   atomicWriteJson(overlayFilePath(dataDir), nextDoc);
   return nextDoc;
+}
+
+// --- Pending Agent Edge Proposals Queue (`pending-proposals.json`) ---
+
+function pendingProposalsFilePath(dataDir: string): string {
+  return join(dataDir, 'pending-proposals.json');
+}
+
+export function readPendingProposals(dataDir: string): PendingEdgeProposal[] {
+  const filePath = pendingProposalsFilePath(dataDir);
+  if (!existsSync(filePath)) return [];
+  try {
+    const raw = JSON.parse(readFileSync(filePath, 'utf8')) as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (p): p is PendingEdgeProposal =>
+        Boolean(
+          p &&
+            typeof p === 'object' &&
+            typeof (p as PendingEdgeProposal).id === 'string' &&
+            typeof (p as PendingEdgeProposal).source === 'string' &&
+            typeof (p as PendingEdgeProposal).target === 'string',
+        ),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function addPendingProposal(
+  dataDir: string,
+  proposal: Omit<PendingEdgeProposal, 'id' | 'proposedAt'>,
+): { proposal: PendingEdgeProposal; all: PendingEdgeProposal[]; duplicate: boolean } {
+  const current = readPendingProposals(dataDir);
+  const existing = current.find(
+    (p) => p.source === proposal.source && p.target === proposal.target && p.kind === proposal.kind,
+  );
+  if (existing) {
+    return { proposal: existing, all: current, duplicate: true };
+  }
+  const created: PendingEdgeProposal = {
+    ...proposal,
+    id: `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    proposedAt: new Date().toISOString(),
+  };
+  const next = [...current, created];
+  atomicWriteJson(pendingProposalsFilePath(dataDir), next);
+  return { proposal: created, all: next, duplicate: false };
+}
+
+export function removePendingProposal(
+  dataDir: string,
+  proposalId: string,
+): { removed: PendingEdgeProposal | null; remaining: PendingEdgeProposal[] } {
+  const current = readPendingProposals(dataDir);
+  const removed = current.find((p) => p.id === proposalId) ?? null;
+  if (!removed) return { removed: null, remaining: current };
+  const remaining = current.filter((p) => p.id !== proposalId);
+  atomicWriteJson(pendingProposalsFilePath(dataDir), remaining);
+  return { removed, remaining };
 }

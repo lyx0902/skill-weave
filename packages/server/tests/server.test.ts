@@ -336,6 +336,76 @@ describe('@skill-weave/server M2 MCP App protocol & tools', () => {
       expect(resolved.downstream.map((d) => d.skillId)).toEqual(
         expect.arrayContaining(['paper-plan', 'paper-compile']),
       );
+
+      // v0.2: Verify load_skill_body (full + section extraction)
+      const fullBody = await client.callTool({
+        name: 'load_skill_body',
+        arguments: { skillId: 'paper-writing' },
+      });
+      expect(fullBody.isError).toBeFalsy();
+      expect((fullBody.structuredContent as { skillId: string; markdown: string }).skillId).toBe('paper-writing');
+
+      const secBody = await client.callTool({
+        name: 'load_skill_body',
+        arguments: { skillId: 'paper-writing', section: 'Phase 2' },
+      });
+      expect(secBody.isError).toBeFalsy();
+      expect((secBody.structuredContent as { sectionMatched?: string; markdown: string }).sectionMatched).toContain(
+        'Phase 2',
+      );
+
+      // v0.2: Verify resolve_skill_pipeline disk artifact gate check & recommendedResumeStage
+      const wsDir = join(dir, 'fake-ws');
+      mkdirSync(wsDir, { recursive: true });
+      writeFileSync(join(wsDir, 'PAPER_PLAN.md'), '# Plan done', 'utf8');
+      const resolveWithWs = await client.callTool({
+        name: 'resolve_skill_pipeline',
+        arguments: { skillName: 'paper-writing', workspaceRoot: wsDir },
+      });
+      const wsCheck = (
+        resolveWithWs.structuredContent as {
+          workspaceCheck?: {
+            completedStages: number[];
+            recommendedResumeStage: { order: number; title: string } | null;
+            artifacts: Array<{ path: string; exists: boolean }>;
+          };
+        }
+      ).workspaceCheck;
+      expect(wsCheck?.completedStages).toContain(1);
+      expect(wsCheck?.recommendedResumeStage?.order).toBe(2);
+      expect(wsCheck?.artifacts.find((a) => a.path === 'PAPER_PLAN.md')?.exists).toBe(true);
+      expect(wsCheck?.artifacts.find((a) => a.path === 'paper.pdf')?.exists).toBe(false);
+
+      // v0.2: Verify propose_skill_edge (reject cycle, queue valid, approve into overlay)
+      const badProp = await client.callTool({
+        name: 'propose_skill_edge',
+        arguments: {
+          source: 'paper-plan',
+          target: 'paper-writing',
+          kind: 'sequence',
+          reason: 'Should trigger cycle rejection',
+        },
+      });
+      expect(badProp.isError).toBe(true);
+
+      const goodProp = await client.callTool({
+        name: 'propose_skill_edge',
+        arguments: {
+          source: 'paper-plan',
+          target: 'paper-compile',
+          kind: 'sequence',
+          reason: 'Plan outputs feed compile stage',
+        },
+      });
+      expect(goodProp.isError).toBeFalsy();
+      const propId = (goodProp.structuredContent as { proposal: { id: string } }).proposal.id;
+
+      const approved = await client.callTool({
+        name: 'app_manage_proposals',
+        arguments: { action: 'approve', proposalId: propId },
+      });
+      expect((approved.structuredContent as { ok: boolean; proposals: unknown[] }).ok).toBe(true);
+      expect((approved.structuredContent as { proposals: unknown[] }).proposals).toHaveLength(0);
     } finally {
       await Promise.all([client.close(), server.close()]);
     }

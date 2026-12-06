@@ -17,7 +17,7 @@ import type {
   SkillNode,
 } from './types.js';
 
-export const SKILL_WEAVE_VERSION = '0.1.0';
+export const SKILL_WEAVE_VERSION = '0.2.0';
 
 const STRUCTURAL_EDGE_PRIORITY: Record<EdgeKind, number> = {
   sequence: 100,
@@ -131,6 +131,8 @@ export function buildGraphFromDiscovered(
       sharedRefs,
       tokens: parsed.tokens,
       readOnly: item.readOnly,
+      vaulted: item.vaulted,
+      originalDirPath: item.originalDirPath,
     });
   }
 

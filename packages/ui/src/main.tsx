@@ -158,7 +158,7 @@ function SkillWeaveWorkbench() {
   // Connect to Antigravity host on mount
   useEffect(() => {
     let active = true;
-    const app = new App({ name: 'SkillWeave', version: '0.1.0' }, {});
+    const app = new App({ name: 'SkillWeave', version: '0.2.0' }, {});
     appRef.current = app;
 
     // Register handlers BEFORE connect() so no initial notification is missed
@@ -644,7 +644,7 @@ function WorkbenchLayout({
                       }`,
                     ],
                     ['run', `${t.tabRun}${selectedNode?.parameters.length ? ` (${selectedNode.parameters.length})` : ''}`],
-                    ['edit', t.tabEdit],
+                    ['edit', `${t.tabEdit}${graph.pendingProposals?.length ? ` (${graph.pendingProposals.length})` : ''}`],
                   ] as Array<[InspectorTab, string]>
                 ).map(([tab, label]) => (
                   <button

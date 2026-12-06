@@ -3,7 +3,7 @@
   <h1>SkillWeave</h1>
   <p><strong>Antigravity 原生多级 Skill 图谱管理与可视化编排插件</strong></p>
   <p>多源增量扫描、四层有类型依赖图谱、5 维静态健康体检、Weave 跨包编排、参数化启动与断点续跑、上下文瘦身、中英双语工作台、独立 CLI</p>
-  <p>v0.1.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p>v0.2.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><strong>简体中文</strong> | <a href="README_EN.md">English</a></p>
   <p>
     <a href="#界面预览">界面预览</a> |
@@ -20,7 +20,7 @@
   <img src="docs/images/hero-workbench.png" alt="SkillWeave 全屏工作台界面预览" width="100%" />
 </p>
 
-> 通过官方 MCP App 协议挂载在 Antigravity 左侧栏（全屏视图）与右侧对话侧栏（Side Pane）双入口。只读扫描本地多源 `SKILL.md` 仓库，所有手动分组、新增连线与自定义工作流模板均独立保存在插件数据目录 `overlay.json` 中，**绝不修改任何原始 Skill 文件**。
+> 通过官方 MCP App 协议挂载在 Antigravity 左侧栏（全屏视图）与右侧对话侧栏（Side Pane）双入口；**同时完整支持 Claude Code、Codex 与 Cursor**（通过标准 stdio MCP + 物理 Vault 隔离 + 独立 CLI / AERS Root Router 导出）。只读扫描本地多源 `SKILL.md` 仓库，所有手动分组、新增连线与自定义工作流模板均独立保存在 `overlay.json`，**绝不修改任何原始 Skill 文件**。
 
 ---
 
@@ -129,7 +129,7 @@ npm run install:plugin
 
 ### 方式三：下载 Release 免构建 ZIP 包（无需 `npm install`）
 
-如果你拿到的是打包好的 `skill-weave-v0.1.0.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
+如果你拿到的是打包好的 `skill-weave-v0.2.0.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
 
 ```powershell
 # Windows (PowerShell)
@@ -160,28 +160,62 @@ sh ./install.sh
 
 ## 面向 Agent 的 MCP 工具分层
 
-为避免插件自身占用过多模型上下文，SkillWeave 严格遵循 **模型工具极简、交互工具私有** 的设计原则：
+为避免插件自身占用过多模型上下文，SkillWeave 严格遵循 **模型工具极简（5 个）、交互工具私有（9 个）** 的设计原则：
 
 | 可见性 | 工具名 | 用途说明 |
 | :--- | :--- | :--- |
 | **模型可见** | `open_skill_hub` | 打开 SkillWeave 可视化工作台，可指定聚焦某个套件 `packId` 或技能 `skillName` |
-| **模型可见** | `search_skill_graph` | 按中英文关键词在图谱中检索匹配 Skill，返回精确路径、前置依赖、所属阶段与弃用/冲突告警，让 Agent 按需只读 1–2 个文件 |
-| **模型可见** | `resolve_skill_pipeline` | 解析指定 Pipeline/Router 的有序阶段、上下游依赖、产物契约、参数定义与缺失依赖清单 |
-| **仅 UI 可见（8 个）** | `app_ping`、`app_scan_graph`、`app_read_skill_detail`、`app_save_overlay`、`app_build_invocation`、`app_read_run_state`、`app_context_slim`、`app_manifest_and_ai` | 仅供工作台前端内部调用（`visibility: ["app"]`），不进入模型工具列表，零额外提示词开销 |
+| **模型可见** | `search_skill_graph` | **字段加权 BM25 + 中英双语词桥 + 离线别名 + 可选 BGE-M3 混合检索**，返回精确路径、前置依赖、所属阶段与弃用/冲突告警 |
+| **模型可见** | `resolve_skill_pipeline` | 解析 Pipeline/Router 的有序阶段与依赖，并在提供 `workspaceRoot` 时**实检磁盘契约产物状态**，直接给出推荐断点续跑阶段 |
+| **模型可见** | `load_skill_body` | 安全拉取任意激活或 **Vault 物理隔离目录** 中的 `SKILL.md` 正文（支持传 `section` 仅读指定标题段落，进一步节省 Token） |
+| **模型可见** | `propose_skill_edge` | Agent 执行期发现新依赖/冲突时，经 DAG 无环与非矛盾校验后写入待审提案队列，用户在侧边栏一键批准入图 |
+| **仅 UI 可见（9 个）** | `app_ping`、`app_scan_graph`、`app_read_skill_detail`、`app_save_overlay`、`app_build_invocation`、`app_read_run_state`、`app_context_slim`、`app_manifest_and_ai`、`app_manage_proposals` | 仅供工作台前端内部调用（`visibility: ["app"]`），不进入模型工具列表，零额外提示词开销 |
 
 ---
 
-## 独立 CLI 与 CI 集成
+## 实测基准评测（114 个真实 Skill · 45 条五类查询）
 
-除 Antigravity 插件外，构建产物 `dist/cli.mjs` 可独立用于 CI 流水线或任何外部 Agent Harness（无需启动 Antigravity）：
+基于本机 114 个真实安装 Skill（ARIS 80 + Builtin 16 + Standalone 9 + ClaudeKit 7 + Plugins 2）运行 `node scripts/eval-paired.mjs --hybrid`（覆盖 12 条中文口语意图、10 条英文模糊描述、8 条弃用/缺失依赖告警、10 条跨包多阶段管线，以及 5 条故意绕开内置词桥的零词桥中文语义难题）：
+
+| 评测指标 | v0.1 字面匹配基线 | v0.2 BM25 + 双语词桥 | v0.2 + BGE-M3 混合（RRF） |
+| :--- | :---: | :---: | :---: |
+| **Top-1 命中率** | 55.6% (25/45) | 80.0% (36/45) | **91.1% (41/45)** |
+| **Ret@5 召回率** | 68.9% (31/45) | 88.9% (40/45) | **97.8% (44/45)** |
+| **MRR@5** | 0.611 | 0.835 | **0.941** |
+| **中文口语意图 Top-1 / Ret@5** | 50.0% Ret@5 | 100.0% Ret@5 | **100.0% / 100.0% (12/12)** |
+| **零词桥冷门中文 Ret@5** | 0.0% (0/5) | 0.0% (0/5) | **80.0% (4/5)** |
+| **弃用 / 缺失依赖拦截率** | - | **100.0% (7/7)** | **100.0% (7/7)** |
+| **本地单次检索延迟** | 1.23 ms | 3.79 ms | **4.06 ms**（向量缓存命中） |
+| **首轮 Prompt Token 瘦身（全库 / ARIS）** | 9,493 / 6,455 tok | **1,389 / 1,129 tok** | **-85.4% / -82.5%** |
+
+> 可选进阶：复制 [.env.example](.env.example) 为 `.env`（放在项目根目录或 `~/.gemini/antigravity/plugin_data/skill-weave/.env`）并填入任意 OpenAI 兼容的 **BGE-M3** Embedding API，即可零改造开启 `BM25 + BGE-M3` RRF 混合检索（114 个 Skill 首次仅 ~3.6s 建库并持久化至 `embeddings-cache.json`，内置 HTTP 429 退避重试；未配置或离线时自动静默降级为纯本地毫秒级 BM25）。
+
+---
+
+## 跨平台 CLI 与 Claude Code / Codex / Cursor 接入
+
+除 Antigravity 原生插件外，SkillWeave 的 MCP Server（`dist/server.mjs`）与独立 CLI（`dist/cli.mjs`）完全脱离特定宿主，可直接接入 **Claude Code、Codex CLI、Cursor** 等任意支持 stdio MCP 的编程 Agent：
+
+```json
+{
+  "mcpServers": {
+    "skill-weave": {
+      "command": "node",
+      "args": ["/path/to/skill-weave/dist/server.mjs", "--data-dir=/path/to/skill-weave-data"]
+    }
+  }
+}
+```
+
+配合 **物理 Vault 隔离 + `load_skill_body`** 或 **AERS Root Router 导出**，即可在任意 Agent Harness 中获得真实的首轮 Token 压缩与按需技能加载：
 
 ```bash
 # 扫描本地 Skill 并输出套件与 Token 汇总（加 --json 便于脚本消费）
 node dist/cli.mjs scan
 node dist/cli.mjs scan --workspace /path/to/repo --json
 
-# 类型化图谱检索（返回匹配项、前置依赖、父级阶段上下文与冲突告警）
-node dist/cli.mjs search "frontend design" --json
+# 类型化图谱检索（BM25 + 中英双语词桥，返回匹配项、前置依赖与冲突告警）
+node dist/cli.mjs search "帮我把论文做成学术海报" --json
 
 # 导出 Mermaid 流程图或 Graphviz DOT 拓扑图
 node dist/cli.mjs graph --pack aris --format mermaid
