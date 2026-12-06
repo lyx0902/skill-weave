@@ -11,7 +11,7 @@
     "build": "node scripts/build.mjs",
     "build:core": "npm --workspace=@skill-weave/core run build",
     "build:ui": "npm --workspace=@skill-weave/ui run build",
-    "typecheck": "npm --workspace=@skill-weave/core run typecheck && npm --workspace=@skill-weave/server run typecheck && npm --workspace=@skill-weave/ui run typecheck && npm --workspace=@skill-weave/cli run typecheck",
+    "typecheck": "npm run build:core && npm --workspace=@skill-weave/core run typecheck && npm --workspace=@skill-weave/server run typecheck && npm --workspace=@skill-weave/ui run typecheck && npm --workspace=@skill-weave/cli run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
     "install:plugin": "node scripts/install.mjs",

@@ -35,15 +35,18 @@ jobs:
             npm install
           fi
 
-      - name: Typecheck and run unit tests
+      - name: Build all packages
+        run: npm run build
+
+      - name: Typecheck and run full test suite
         run: |
           npm run typecheck
           npm test
 
-      - name: Build and package standalone Release ZIP
+      - name: Package standalone Release ZIP
         run: |
           command -v zip >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y zip)
-          npm run package:release
+          node scripts/package-release.mjs --skip-build
 
       - name: Resolve release tag
         id: meta
