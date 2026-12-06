@@ -6,12 +6,13 @@
   <p>v0.2.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><strong>简体中文</strong> | <a href="README_EN.md">English</a></p>
   <p>
+    <a href="#日常开发怎么用起来5-个真实场景">日常怎么用</a> |
     <a href="#界面预览">界面预览</a> |
-    <a href="#为什么需要-skillweave">为什么需要</a> |
     <a href="#主要功能">主要功能</a> |
     <a href="#快速安装与使用">快速安装</a> |
+    <a href="#bge-m3-混合检索配置指南可选进阶">BGE-M3 配置</a> |
     <a href="#面向-agent-的-mcp-工具分层">MCP 工具</a> |
-    <a href="#独立-cli-与-ci-集成">独立 CLI</a> |
+    <a href="#跨平台-cli-与-claude-code--codex--cursor-接入">跨平台 CLI</a> |
     <a href="#配置说明语义模型与数据目录">配置与数据目录</a>
   </p>
 </div>
@@ -21,6 +22,43 @@
 </p>
 
 > 通过官方 MCP App 协议挂载在 Antigravity 左侧栏（全屏视图）与右侧对话侧栏（Side Pane）双入口；**同时完整支持 Claude Code、Codex 与 Cursor**（通过标准 stdio MCP + 物理 Vault 隔离 + 独立 CLI / AERS Root Router 导出）。只读扫描本地多源 `SKILL.md` 仓库，所有手动分组、新增连线与自定义工作流模板均独立保存在 `overlay.json`，**绝不修改任何原始 Skill 文件**。
+
+---
+
+## 日常开发怎么用起来？（5 个真实场景）
+
+装完 SkillWeave 后，不需要改变你原有的写代码或写论文习惯——只需在下面 **5 个最常卡壳的时刻** 用上它，立刻见效：
+
+1. **场景 1：本地 Skill 装了上百个记不住名字，直接说中文大白话精准找工具**
+   - **以前**：`.agents/skills/` 里躺着 100 多个纯英文 `SKILL.md`，想把论文做成学术海报或写个暗黑模式管理后台，根本记不住该敲哪个 `/xxx`，还容易误调已弃用的旧版（如 `/paper-poster`）。
+   - **现在怎么用**：直接在对话里说大白话——*“用 SkillWeave 找一下帮我做学术会议海报的技能”*。Agent 自动调用 `search_skill_graph`（中英双语 BM25 + 可选 BGE-M3），秒级定位 `/paper-poster-html`，同时顺带警告 `/paper-poster` 已弃用，避免乱读一堆无关文件。
+
+2. **场景 2：把不同套件里的零散 Skill 串成自己的专属 SOP（跨包编排）**
+   - **以前**：你的 `brand`、`ui-ux-pro-max`、`design-system`、`ui-styling`、`impeccable` 散落在不同包里，每次做网页前端都要自己手动分步催 Agent 先定规范、再写组件、最后验收。
+   - **现在怎么用**：打开工作台右上角 **编织（Weave）**，把这几个技能串成一套可复用的模板（比如**「网页前端完整工作流」**），填好每步的交接产物（`MASTER.md` → `tokens.css` → `src/`）与人工检查点（Checkpoint）。以后接新需求，填入一句目标、点 **当前对话运行**，Agent 就会按阶段自动推进且每步只加载当前那 1 个 Skill。
+
+3. **场景 3：Skill 装太多拖慢响应还烧 Token？一键隔离瘦身，用时再秒拉**
+   - **以前**：装了 ARIS（80 个）+ ClaudeKit + 个人工具共 114 个 Skill，每轮开聊先把近 `9,500 Token` 的平铺技能列表塞进上下文，既费额度又拉低路由准确率。
+   - **现在怎么用**：打开右上角 **瘦身库（Vault）**，点击 **物理 Vault 硬隔离**——底层原子 Skill 会被安全移出宿主默认扫描区（只保留顶层入口，首轮上下文实测直降 **-85%**），对 Antigravity / Claude Code / Codex / Cursor 全部真生效；干活时 Agent 需要底层技能会自动调用 `load_skill_body` 按需拉取正文（甚至只拉单个章节），想恢复时点 **一键还原** 100% 原位恢复。
+
+4. **场景 4：多阶段长任务做到一半中断了，自动感知磁盘产物从断点续跑**
+   - **以前**：写论文、跑实验或写专利经常跨天进行，新开对话后 Agent 不知道昨天跑完的 `PAPER_PLAN.md` 或 `IDEA_REPORT.md` 是否已就绪，容易从第 1 步推倒重来。
+   - **现在怎么用**：直接在对话里说 *“用 SkillWeave 检查 `paper-writing` 在当前目录的产物状态，看从哪一步续跑”*（或在工作台右侧 **运行** 面板直接选择断点续跑）。SkillWeave 会自动核验磁盘产物（标出 `[EXISTS]` / `[MISSING]`），跳过已完成的上游阶段，只重跑受影响下游。
+
+5. **场景 5：刚从 GitHub 装完第三方 Skill 包，先花 3 秒做一次“排雷体检”**
+   - **以前**：拉了一套热门设计或科研 Skill 包，用到一半 Agent 才报错说引用的 `frontend-design` / `chrome-devtools` 根本没装，或者脚本路径已失效。
+   - **现在怎么用**：打开 SkillWeave 左侧点 **告警**，画布立刻以红色虚线标出所有缺失外部依赖与断链脚本，提前决定补装还是绕开；日常使用中如果 Agent 发现新的依赖或冲突，还会通过 `propose_skill_edge` 推到右侧 **编辑** 待审队列，你点一下 **批准入图** 即可安全演进图谱。
+
+### 30 秒上手速查
+
+| 我此刻想做什么 | 直接在对话里这么说 / 在界面点哪里 |
+| :--- | :--- |
+| 不记得技能名，想找最匹配的工具 | *“用 SkillWeave 找一下帮我做暗黑模式管理后台的技能”* |
+| 可视化看清某个大套件的调用层级 | 点击左侧栏 **SkillWeave** → 左侧技能树展开对应 Pack 浏览 DAG |
+| 固化自己的跨包开发/科研流水线 | 工作台右上角 **编织（Weave）** → 添加步骤与检查点 → **当前对话运行** |
+| 给首轮上下文大瘦身（省 80%+ Token） | 工作台右上角 **瘦身库（Vault）** → **物理 Vault 硬隔离**（随时可一键还原） |
+| 接着昨天的长任务继续往下跑 | *“用 SkillWeave 解析 `paper-writing` 并检查当前目录产物看从哪步续跑”* |
+| 排查新装 Skill 包有没有缺依赖 | 打开工作台 → 左上角点 **告警** 筛选，右侧直接看逐条诊断 |
 
 ---
 
@@ -188,7 +226,55 @@ sh ./install.sh
 | **本地单次检索延迟** | 1.23 ms | 3.79 ms | **4.06 ms**（向量缓存命中） |
 | **首轮 Prompt Token 瘦身（全库 / ARIS）** | 9,493 / 6,455 tok | **1,389 / 1,129 tok** | **-85.4% / -82.5%** |
 
-> 可选进阶：复制 [.env.example](.env.example) 为 `.env`（放在项目根目录或 `~/.gemini/antigravity/plugin_data/skill-weave/.env`）并填入任意 OpenAI 兼容的 **BGE-M3** Embedding API，即可零改造开启 `BM25 + BGE-M3` RRF 混合检索（114 个 Skill 首次仅 ~3.6s 建库并持久化至 `embeddings-cache.json`，内置 HTTP 429 退避重试；未配置或离线时自动静默降级为纯本地毫秒级 BM25）。
+> 默认开箱即用纯本地 `BM25 + 中英双语词桥`（零依赖、毫秒级）。如果你经常用很口语化的中文查纯英文 Skill，推荐按下方配置免费的 **BGE-M3** Embedding API 开启 `BM25 + BGE-M3` 混合检索。
+
+---
+
+## BGE-M3 混合检索配置指南（可选进阶）
+
+SkillWeave 支持接入任意 **OpenAI 兼容 `/v1/embeddings` 接口**（例如 [SiliconFlow 硅基流动](https://cloud.siliconflow.cn/) 免费提供的 `BAAI/bge-m3`、或本地 Ollama / vLLM 部署的 BGE-M3）。配置后系统会在首次查询时将本地全部 Skill 向量化并持久化缓存在 `embeddings-cache.json` 中（114 个 Skill 约 3.6 秒完成），后续只对增量改动的 `SKILL.md` 重新嵌入。
+
+### 第 1 步：创建 `.env` 配置文件
+
+复制仓库根目录的 [.env.example](.env.example) 为 `.env`，按你的需求放到以下位置之一（**两个都存在时，当前项目 `.env` 优先于全局目录，环境变量优先于文件**）：
+
+- **全局所有项目生效（推荐）**：`~/.gemini/antigravity/plugin_data/skill-weave/.env`（Windows 为 `C:\Users\<你的用户名>\.gemini\antigravity\plugin_data\skill-weave\.env`）
+- **仅在当前仓库生效**：`<workspace>/.env`（已被 `.gitignore` 屏蔽，不会误提交到 Git）
+
+填入以下内容（以 SiliconFlow 免费 `BAAI/bge-m3` 为例）：
+
+```dotenv
+SKILL_WEAVE_EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
+SKILL_WEAVE_EMBEDDING_API_KEY=sk-你的密钥
+SKILL_WEAVE_EMBEDDING_MODEL=BAAI/bge-m3
+SKILL_WEAVE_EMBEDDING_TIMEOUT_MS=8000
+```
+
+> 也兼容别名环境变量 `BGE_M3_API_URL`、`BGE_M3_API_KEY`、`BGE_M3_MODEL`；若使用自建本地 vLLM / OneAPI / OpenRouter 等兼容接口，只需替换对应的 `BASE_URL`、`API_KEY` 与模型名即可。
+
+### 第 2 步：预热向量缓存并验证生效
+
+在仓库根目录运行评测脚本，一次性完成全库向量建库并对比效果：
+
+```bash
+node scripts/eval-paired.mjs --hybrid
+```
+
+看到如下输出即代表 **BGE-M3 混合检索已真正生效**（生成的 `embeddings-cache.json` 会直接被 Antigravity 里的 `search_skill_graph` 工具复用，无需重启客户端）：
+
+```text
+Warming BGE-M3 embedding cache (BAAI/bge-m3 @ https://api.siliconflow.cn/v1)...
+  OK in 3647 ms: 114 newly embedded, 0 loaded from disk cache (.../embeddings-cache.json).
+=== SkillWeave v0.2 Paired Evaluation (45/45 queries | BGE-M3 active: 45/45) ===
+```
+
+### 第 3 步：日常使用与常见问题排查
+
+- **自动静默降级**：如果未配置 `.env`、断网或接口超时/限流，SkillWeave 会自动无缝退回纯本地 `BM25 + 中英双语词桥`（`~4 ms`），**绝不会阻塞或报错中断你的对话**。
+- **使用 SiliconFlow 遇到 `HTTP 429: RPM limit exceeded` 怎么办？**
+  1. `api.siliconflow.cn` 是国内直连服务；如果你开了代理/VPN 的全局或 TUN 模式，共享机房节点的出口 IP 很容易触发硅基流动网关的合并 IP 限流（表现甚至连 `/v1/user/info` 都报 429）。请在代理规则中将 `siliconflow.cn` 设为 **DIRECT（直连）** 后重试；
+  2. SkillWeave 已内置 `batchSize=32` 批量嵌入、批间 600ms 缓冲、逐批断点缓存以及 HTTP 429 自动指数退避重试，正常直连下全库 114 个 Skill 建索引仅消耗 **4 次请求**。
+- **在对话中确认当前模式**：让 Agent 调用 `search_skill_graph` 时，返回首行会明确标注 `(bm25+bge-m3)` 或 `(bm25-local)`，一眼即可确认混合检索是否激活。
 
 ---
 

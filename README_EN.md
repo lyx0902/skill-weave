@@ -6,12 +6,13 @@
   <p>v0.2.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><a href="README.md">简体中文</a> | <strong>English</strong></p>
   <p>
+    <a href="#how-to-use-it-day-to-day-5-real-workflows">Daily Workflows</a> |
     <a href="#interface-preview">Interface Preview</a> |
-    <a href="#why-skillweave">Why SkillWeave</a> |
     <a href="#key-features">Key Features</a> |
     <a href="#quick-start">Quick Start</a> |
+    <a href="#bge-m3-hybrid-retrieval-setup-optional">BGE-M3 Setup</a> |
     <a href="#mcp-tool-design-for-agents">MCP Tools</a> |
-    <a href="#standalone-cli--ci-integration">CLI &amp; CI</a> |
+    <a href="#cross-harness-setup-claude-code--codex--cursor--standalone-cli">Cross-Harness CLI</a> |
     <a href="#configuration-graph-model--data-paths">Configuration</a>
   </p>
 </div>
@@ -21,6 +22,43 @@
 </p>
 
 > Mounted natively inside Antigravity via the official MCP App protocol (`global` full-page view + `aux_pane` side pane), and **fully portable to Claude Code, Codex CLI, and Cursor** via standard stdio MCP + Physical Vault Isolation + standalone CLI / AERS Root Router export. Scans local `SKILL.md` libraries read-only and stores custom grouping, edges, and templates separately in `overlay.json` — **never modifying any original Skill files**.
+
+---
+
+## How to Use It Day-to-Day (5 Real Workflows)
+
+You don't need to change how you code or write papers — just reach for SkillWeave in these **5 everyday moments**:
+
+1. **Workflow 1: Describe what you want in plain language instead of hunting through 100+ skill folders**
+   - **Before**: Your `.agents/skills/` holds 100+ skills with cryptic names; you forget which `/xxx` to invoke or accidentally run a deprecated skill like `/paper-poster`.
+   - **With SkillWeave**: Simply ask in chat — *"Use SkillWeave to find the right skill for turning my paper into a conference poster"*. Your agent calls `search_skill_graph` (bilingual BM25 + optional BGE-M3), immediately finds `/paper-poster-html`, warns that `/paper-poster` is deprecated, and loads only that 1 file.
+
+2. **Workflow 2: Stitch skills from different packs into your own repeatable SOP (Weave Studio)**
+   - **Before**: Your favorite frontend skills (`brand`, `ui-ux-pro-max`, `design-system`, `ui-styling`, `impeccable`) live in separate packs, so you manually nudge the agent step by step on every project.
+   - **With SkillWeave**: Open **Weave** in the top bar, chain them into a reusable template with handoff artifacts (`MASTER.md` → `tokens.css` → `src/`) and human checkpoints. Next time you start a project, type a one-line goal and click **Run in Chat** — the agent executes stage-by-stage while loading only 1 active skill per stage.
+
+3. **Workflow 3: Stop burning first-turn tokens on 100+ skills — isolate to Vault, pull on demand**
+   - **Before**: Having 114 installed skills injects `~9,500 tokens` of flat skill descriptions on every turn, slowing down responses and hurting routing accuracy.
+   - **With SkillWeave**: Open **Vault** → click **Hard Vault Isolate** to safely move low-level L2 atomic skills out of auto-discovery roots (cutting first-turn skill prompt tokens by **~85%** across Antigravity, Claude Code, Codex, and Cursor). Whenever your agent needs a vaulted skill, it pulls just that `SKILL.md` (or a single heading section) via `load_skill_body`. Click **Restore Vaulted Skills** anytime for 100% lossless rollback.
+
+4. **Workflow 4: Resume interrupted multi-stage pipelines without redoing finished work**
+   - **Before**: Returning to a multi-stage research, patent, or refactor workflow in a new chat often causes the agent to overwrite already-completed artifacts like `PAPER_PLAN.md` or `IDEA_REPORT.md`.
+   - **With SkillWeave**: Ask *"Use SkillWeave to resolve `paper-writing` and check which disk artifacts exist in this workspace"* (or use **Run → Subgraph Resume** in the side pane). SkillWeave verifies disk artifacts (`[EXISTS]` / `[MISSING]`), skips completed upstream stages, and resumes right where you left off.
+
+5. **Workflow 5: Audit third-party skill packs in 3 seconds before they fail mid-run**
+   - **Before**: You install a popular skill pack from GitHub and only discover halfway through a task that it depends on missing skills (`frontend-design`, `chrome-devtools`) or broken script paths.
+   - **With SkillWeave**: Click **Alerts** in the left sidebar — missing external dependencies appear immediately as red dashed ghost nodes with exact diagnostics. During live runs, if an agent discovers a new dependency or conflict, it queues an edge via `propose_skill_edge` for you to **Approve** or **Reject** in the **Edit** tab.
+
+### 30-Second Quick Reference
+
+| What I want to do right now | Say this in chat / click this in UI |
+| :--- | :--- |
+| Find the best skill without remembering its name | *"Use SkillWeave to find a skill for building a dark-mode accessible dashboard"* |
+| See how a big skill pack's stages connect | Open **SkillWeave** from left sidebar → click any Pack in the skill tree |
+| Save my own cross-pack multi-step workflow | Top bar **Weave** → add steps & checkpoints → **Run in Chat** |
+| Cut first-turn prompt token bloat (-80%+) | Top bar **Vault** → **Hard Vault Isolate** (1-click lossless restore anytime) |
+| Pick up yesterday's multi-stage pipeline | *"Use SkillWeave to resolve `paper-writing` and check workspace artifacts"* |
+| Check a newly installed skill pack for broken links | Left sidebar → **Alerts** filter → inspect red ghost nodes & missing scripts |
 
 ---
 
@@ -186,7 +224,47 @@ Measured via `node scripts/eval-paired.mjs --hybrid` across 114 real installed s
 | **Local Scoring Latency** | 1.23 ms | 3.79 ms | **4.06 ms** (cached vectors) |
 | **First-Turn Prompt Tokens (All / ARIS)** | 9,493 / 6,455 tok | **1,389 / 1,129 tok** | **-85.4% / -82.5%** |
 
-> Optional upgrade: copy [.env.example](.env.example) to `.env` (in workspace root or `~/.gemini/antigravity/plugin_data/skill-weave/.env`) with any OpenAI-compatible **BGE-M3** embedding API to enable cached `BM25 + BGE-M3` RRF hybrid search (~3.6s one-time warm-up for 114 skills with HTTP 429 retry & disk checkpointing; falls back seamlessly to pure local BM25 when unconfigured).
+> Pure local `BM25 + Bilingual Bridge` works out of the box with zero API keys and ~4 ms latency. For maximum recall on colloquial cross-lingual queries, enable optional **BGE-M3** hybrid search below.
+
+---
+
+## BGE-M3 Hybrid Retrieval Setup (Optional)
+
+SkillWeave supports any **OpenAI-compatible `/v1/embeddings` API** (such as SiliconFlow's free `BAAI/bge-m3` endpoint, or self-hosted Ollama / vLLM). On first run, SkillWeave embeds all local skills once (~3.6s for 114 skills) and persists vectors to `embeddings-cache.json`, incrementally updating only changed `SKILL.md` files afterward.
+
+### Step 1: Create your `.env` file
+
+Copy [.env.example](.env.example) to `.env` in either location (**precedence: process env > workspace `.env` > global plugin data `.env`**):
+
+- **Global across all workspaces (Recommended)**: `~/.gemini/antigravity/plugin_data/skill-weave/.env` (Windows: `C:\Users\<username>\.gemini\antigravity\plugin_data\skill-weave\.env`)
+- **Single workspace only**: `<workspace>/.env` (already gitignored so secrets are never committed)
+
+```dotenv
+SKILL_WEAVE_EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
+SKILL_WEAVE_EMBEDDING_API_KEY=sk-your-api-key
+SKILL_WEAVE_EMBEDDING_MODEL=BAAI/bge-m3
+SKILL_WEAVE_EMBEDDING_TIMEOUT_MS=8000
+```
+
+> Also accepts `BGE_M3_API_URL`, `BGE_M3_API_KEY`, and `BGE_M3_MODEL`. Point `BASE_URL` and `MODEL` at any OpenAI-compatible provider or local server as needed.
+
+### Step 2: Warm up the vector cache & verify
+
+Run the paired evaluation script once from the repository root:
+
+```bash
+node scripts/eval-paired.mjs --hybrid
+```
+
+When you see `BGE-M3 active: 45/45` and `embeddings-cache.json` written, the live `search_skill_graph` MCP tool will automatically reuse that cache with no restart required.
+
+### Step 3: Everyday behavior & troubleshooting
+
+- **Zero-crash fallback**: If `.env` is absent, offline, or rate-limited, SkillWeave silently degrades to local `BM25 + Bilingual Bridge` (`~4 ms`) without ever interrupting your conversation.
+- **Getting `HTTP 429: RPM limit exceeded` on SiliconFlow?**
+  1. If you use a shared VPN/proxy or TUN mode, `api.siliconflow.cn` may be routed through a crowded proxy exit IP whose shared gateway quota is exhausted (even `GET /v1/user/info` returns 429). Add a **DIRECT** bypass rule for `siliconflow.cn` in your proxy settings and retry.
+  2. SkillWeave batches 32 skills per call with 600ms pacing, per-batch disk checkpointing, and automatic HTTP 429 exponential backoff — indexing 114 skills takes only **4 requests total**.
+- **Verify active mode in chat**: `search_skill_graph` prints `(bm25+bge-m3)` or `(bm25-local)` on its first response line so you always know which retrieval engine answered.
 
 ---
 
