@@ -1,0 +1,925 @@
+import type { App, McpUiHostCapabilities } from '@modelcontextprotocol/ext-apps';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  callBuildInvocation,
+  callContextSlim,
+  callManifestAndAi,
+  callSaveOverlay,
+  copyTextToClipboard,
+  sendToCurrentConversation,
+  sendToNewConversation,
+} from '../lib/host-bridge.js';
+import { useI18n } from '../lib/i18n.js';
+import {
+  formatTokenCount,
+  type EdgeKind,
+  type GraphPayload,
+  type StudioPanel,
+  type UiContextSlimPreview,
+  type UiSkillNode,
+  type UiWeaveStep,
+  type UiWeaveTemplate,
+} from '../types.js';
+
+interface OverlayEditorProps {
+  app: App | null;
+  graph: GraphPayload;
+  node: UiSkillNode | null;
+  onGraphUpdated: (graph: GraphPayload) => void;
+  onStatusToast: (msg: string) => void;
+}
+
+export function OverlayEditorPanel({
+  app,
+  graph,
+  node,
+  onGraphUpdated,
+  onStatusToast,
+}: OverlayEditorProps) {
+  const { t } = useI18n();
+  const [packInput, setPackInput] = useState('');
+  const [targetSkill, setTargetSkill] = useState('');
+  const [edgeKind, setEdgeKind] = useState<EdgeKind>('sequence');
+  const [edgeLabel, setEdgeLabel] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const selectableSkills = useMemo(
+    () =>
+      graph.nodes
+        .filter((n) => n.role !== 'ghost-missing' && n.id !== node?.id)
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    [graph.nodes, node?.id],
+  );
+
+  useEffect(() => {
+    if (!node) return;
+    const currentPack = graph.packs.find((p) => p.id === node.packId);
+    setPackInput(graph.overlay?.packOverrides?.[node.id] ?? currentPack?.name ?? '');
+    setValidationError(null);
+  }, [node?.id, node?.packId, graph.packs, graph.overlay?.packOverrides]);
+
+  if (!node) {
+    return (
+      <div className="sw-empty-state">
+        <p className="sw-muted">{t.selectSkillToEdit}</p>
+      </div>
+    );
+  }
+
+  const outgoingEdges = graph.edges.filter((e) => e.source === node.id);
+  const opCount = graph.overlay?.operationCount ?? 0;
+
+  const runMutation = async (
+    payload: Parameters<typeof callSaveOverlay>[1],
+    successMsg: string,
+  ) => {
+    if (!app) return;
+    setBusy(true);
+    setValidationError(null);
+    try {
+      const res = await callSaveOverlay(app, payload);
+      if (!res.ok) {
+        setValidationError((res.validationErrors ?? ['Operation rejected by invariant check.']).join('\n'));
+      } else {
+        onGraphUpdated(res.graph);
+        onStatusToast(successMsg);
+      }
+    } catch (err) {
+      setValidationError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="sw-inspector-body">
+      {validationError && (
+        <div className="sw-alert sw-alert--err">
+          <strong>{t.invariantRejected}</strong> {validationError}
+        </div>
+      )}
+
+      {/* Move / Rename Pack */}
+      <div className="sw-section">
+        <h3 className="sw-section-title">{t.packAssignmentTitle}</h3>
+        <div className="sw-field">
+          <input
+            type="text"
+            className="sw-input"
+            list="sw-pack-suggestions"
+            placeholder={t.packInputPlaceholder}
+            value={packInput}
+            onChange={(e) => setPackInput(e.target.value)}
+          />
+          <datalist id="sw-pack-suggestions">
+            {graph.packs.map((p) => (
+              <option key={p.id} value={p.name} />
+            ))}
+          </datalist>
+        </div>
+        <div className="sw-action-row">
+          <button
+            type="button"
+            className="sw-btn sw-btn--primary sw-btn--sm"
+            disabled={busy || !packInput.trim()}
+            onClick={() =>
+              void runMutation(
+                { packOverrides: { [node.id]: packInput.trim() }, note: `Move ${node.id} -> ${packInput.trim()}` },
+                `${node.id} → ${packInput.trim()}`,
+              )
+            }
+          >
+            {t.btnSavePack}
+          </button>
+          <button
+            type="button"
+            className="sw-btn sw-btn--sm"
+            disabled={busy}
+            onClick={() => {
+              const nextHidden = Array.from(new Set([...(graph.overlay?.hiddenSkills ?? []), node.id]));
+              void runMutation({ hiddenSkills: nextHidden, note: `Hide ${node.id}` }, `${t.btnHideSkill}: ${node.id}`);
+            }}
+          >
+            {t.btnHideSkill}
+          </button>
+        </div>
+      </div>
+
+      {/* Propose-then-Commit Typed Edge */}
+      <div className="sw-section">
+        <h3 className="sw-section-title">{t.addTypedEdgeTitle}</h3>
+        <div className="sw-field">
+          <label className="sw-label" htmlFor="sw-edge-target">
+            {t.targetSkillLabel} <code>{node.id}</code>)
+          </label>
+          <select
+            id="sw-edge-target"
+            className="sw-select"
+            value={targetSkill}
+            onChange={(e) => setTargetSkill(e.target.value)}
+          >
+            <option value="">{t.selectTargetSkill}</option>
+            {selectableSkills.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.id} ({s.packId})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sw-action-row">
+          <select
+            className="sw-select"
+            value={edgeKind}
+            onChange={(e) => setEdgeKind(e.target.value as EdgeKind)}
+          >
+            <option value="sequence">sequence (order)</option>
+            <option value="requires">requires (state)</option>
+            <option value="route">route (order)</option>
+            <option value="branch">branch (optional)</option>
+            <option value="conflicts_with">conflicts_with (relation)</option>
+            <option value="supersedes">supersedes (relation)</option>
+            <option value="similar_to">similar_to (relation)</option>
+          </select>
+          <input
+            type="text"
+            className="sw-input"
+            placeholder={t.edgeLabelPlaceholder}
+            value={edgeLabel}
+            onChange={(e) => setEdgeLabel(e.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          className="sw-btn sw-btn--primary sw-btn--sm"
+          disabled={busy || !targetSkill}
+          onClick={() =>
+            void runMutation(
+              {
+                addEdge: {
+                  source: node.id,
+                  target: targetSkill,
+                  kind: edgeKind,
+                  label: edgeLabel.trim() || undefined,
+                },
+                note: `Add ${edgeKind} edge ${node.id} -> ${targetSkill}`,
+              },
+              `${node.id} --${edgeKind}--> ${targetSkill}`,
+            )
+          }
+        >
+          {t.btnValidateAddEdge}
+        </button>
+      </div>
+
+      {/* Remove Outgoing Edges */}
+      {outgoingEdges.length > 0 && (
+        <div className="sw-section">
+          <h3 className="sw-section-title">
+            {t.outgoingEdgesTitle} ({outgoingEdges.length})
+          </h3>
+          <div className="sw-asset-list">
+            {outgoingEdges.slice(0, 15).map((e) => (
+              <div key={e.id} className="sw-asset-row">
+                <code className="sw-asset-path">
+                  {e.kind} → {e.target}
+                </code>
+                <button
+                  type="button"
+                  className="sw-btn sw-btn--xs"
+                  disabled={busy}
+                  onClick={() =>
+                    void runMutation({ removeEdgeId: e.id, note: `Remove edge ${e.id}` }, `${t.btnRemove}: ${e.target}`)
+                  }
+                >
+                  {t.btnRemove}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Append-Only Audit Log Undo / Reset */}
+      <div className="sw-section">
+        <div className="sw-param-head">
+          <h3 className="sw-section-title">
+            {t.overlayHistoryTitle} ({opCount} {t.opsUnit})
+          </h3>
+        </div>
+        <div className="sw-action-row">
+          <button
+            type="button"
+            className="sw-btn sw-btn--sm"
+            disabled={busy || opCount === 0}
+            onClick={() => void runMutation({ undo: true }, t.btnUndoLast)}
+          >
+            {t.btnUndoLast}
+          </button>
+          <button
+            type="button"
+            className="sw-btn sw-btn--sm"
+            disabled={busy || opCount === 0}
+            onClick={() => void runMutation({ reset: true }, t.btnResetAuto)}
+          >
+            {t.btnResetAuto}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface StudioModalProps {
+  mode: StudioPanel;
+  app: App | null;
+  graph: GraphPayload;
+  hostCapabilities: McpUiHostCapabilities | undefined;
+  onClose: () => void;
+  onGraphUpdated: (graph: GraphPayload) => void;
+  onStatusToast: (msg: string) => void;
+}
+
+export function StudioModal({
+  mode,
+  app,
+  graph,
+  hostCapabilities,
+  onClose,
+  onGraphUpdated,
+  onStatusToast,
+}: StudioModalProps) {
+  const { t } = useI18n();
+  // Weave Composer state (M4 T4.2)
+  const [weaveName, setWeaveName] = useState('');
+  const [weaveDesc, setWeaveDesc] = useState('');
+  const [weaveTask, setWeaveTask] = useState('');
+  const [steps, setSteps] = useState<UiWeaveStep[]>([]);
+  const [pickSkill, setPickSkill] = useState('');
+
+  // Vault / Slimming & Manifest / AI state (M5 T5.1-T5.3)
+  const [vaultTab, setVaultTab] = useState<'slim' | 'manifest' | 'ai'>('slim');
+  const [selectedPackId, setSelectedPackId] = useState<string>(graph.packs[0]?.id ?? 'aris');
+  const [keepWorkflows, setKeepWorkflows] = useState(false);
+  const [slimPreview, setSlimPreview] = useState<UiContextSlimPreview | null>(null);
+  const [routerBundle, setRouterBundle] = useState<{ rootSkillMd: string; catalogJson: string } | null>(null);
+  const [manifestJson, setManifestJson] = useState('');
+  const [aiPromptText, setAiPromptText] = useState('');
+  const [aiResponseJson, setAiResponseJson] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const allRealSkills = useMemo(
+    () => graph.nodes.filter((n) => n.role !== 'ghost-missing').sort((a, b) => a.id.localeCompare(b.id)),
+    [graph.nodes],
+  );
+
+  useEffect(() => {
+    if (mode === 'vault' && vaultTab === 'slim' && app) {
+      void callContextSlim(app, {
+        action: 'preview',
+        packIds: selectedPackId === '__all__' ? undefined : [selectedPackId],
+        keepWorkflows,
+      })
+        .then((res) => {
+          if (res.preview) setSlimPreview(res.preview);
+        })
+        .catch(() => {});
+    }
+  }, [mode, vaultTab, app, selectedPackId, keepWorkflows]);
+
+  if (mode === 'none') return null;
+
+  const canSendMessage = Boolean(app && hostCapabilities?.message);
+  const savedTemplates = graph.overlay?.weaveTemplates ?? [];
+
+  const addWeaveStep = () => {
+    if (!pickSkill) return;
+    setSteps((prev) => [
+      ...prev,
+      {
+        id: `step-${Date.now()}-${prev.length + 1}`,
+        skillId: pickSkill,
+        order: prev.length + 1,
+        checkpoint: false,
+      },
+    ]);
+    setPickSkill('');
+  };
+
+  const saveWeaveTemplate = async () => {
+    if (!app || !weaveName.trim() || steps.length === 0) return;
+    setBusy(true);
+    try {
+      const now = new Date().toISOString();
+      const tpl: UiWeaveTemplate = {
+        id: `weave-${Date.now()}`,
+        name: weaveName.trim(),
+        description: weaveDesc.trim(),
+        version: '1.0.0',
+        steps: steps.map((s, idx) => ({ ...s, order: idx + 1 })),
+        createdAt: now,
+        updatedAt: now,
+      };
+      const res = await callSaveOverlay(app, { upsertWeave: tpl, note: `Saved Weave "${tpl.name}"` });
+      if (res.ok) {
+        onGraphUpdated(res.graph);
+        setWeaveName('');
+        setWeaveDesc('');
+        setSteps([]);
+        onStatusToast(`Saved Weave template "${tpl.name}".`);
+      }
+    } catch (err) {
+      onStatusToast(`Save weave failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const launchWeave = async (tpl: UiWeaveTemplate, target: 'current' | 'new' | 'copy') => {
+    if (!app) return;
+    setBusy(true);
+    try {
+      const built = await callBuildInvocation(app, {
+        skillId: tpl.id,
+        weaveTemplateId: tpl.id,
+        taskInput: weaveTask.trim() || undefined,
+      });
+      if (target === 'copy') {
+        await copyTextToClipboard(built.prompt);
+        onStatusToast(`Copied Weave "${tpl.name}" prompt to clipboard.`);
+      } else if (target === 'current') {
+        const r = await sendToCurrentConversation(app, built.prompt);
+        onStatusToast(r.message);
+        onClose();
+      } else {
+        const r = await sendToNewConversation(app, built.prompt);
+        onStatusToast(r.message);
+        onClose();
+      }
+    } catch (err) {
+      onStatusToast(`Launch failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="sw-modal-backdrop"
+      onClick={onClose}
+      onWheel={(e) => e.stopPropagation()}
+    >
+      <div className="sw-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="sw-modal-header">
+          <h2 className="sw-modal-title">
+            {mode === 'weave' ? t.weaveModalTitle : t.vaultModalTitle}
+          </h2>
+          <button type="button" className="sw-btn sw-btn--xs" onClick={onClose}>
+            {t.btnClose}
+          </button>
+        </div>
+
+        <div className="sw-modal-body">
+          {mode === 'weave' ? (
+            <div className="sw-studio-grid">
+              {/* Left: Create new Weave Template */}
+              <div className="sw-section">
+                <h3 className="sw-section-title">{t.composeWeaveTitle}</h3>
+                <input
+                  type="text"
+                  className="sw-input"
+                  placeholder={t.weaveNamePlaceholder}
+                  value={weaveName}
+                  onChange={(e) => setWeaveName(e.target.value)}
+                />
+                <input
+                  type="text"
+                  className="sw-input"
+                  placeholder={t.weaveDescPlaceholder}
+                  value={weaveDesc}
+                  onChange={(e) => setWeaveDesc(e.target.value)}
+                />
+
+                <div className="sw-action-row">
+                  <select
+                    className="sw-select"
+                    value={pickSkill}
+                    onChange={(e) => setPickSkill(e.target.value)}
+                  >
+                    <option value="">{t.addSkillAnyPack}</option>
+                    {allRealSkills.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.id} [{s.packId}]
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className="sw-btn sw-btn--sm" disabled={!pickSkill} onClick={addWeaveStep}>
+                    {t.btnAddStep}
+                  </button>
+                </div>
+
+                {steps.length > 0 && (
+                  <div className="sw-step-list">
+                    {steps.map((st, idx) => (
+                      <div key={st.id} className="sw-step-card">
+                        <div className="sw-param-head">
+                          <strong>
+                            #{idx + 1} /{st.skillId}
+                          </strong>
+                          <button
+                            type="button"
+                            className="sw-btn sw-btn--xs"
+                            onClick={() => setSteps((prev) => prev.filter((x) => x.id !== st.id))}
+                          >
+                            {t.btnRemove}
+                          </button>
+                        </div>
+                        <div className="sw-action-row">
+                          <input
+                            type="text"
+                            className="sw-input"
+                            placeholder={t.artifactPlaceholder}
+                            value={st.artifactOutput ?? ''}
+                            onChange={(e) =>
+                              setSteps((prev) =>
+                                prev.map((x) => (x.id === st.id ? { ...x, artifactOutput: e.target.value } : x)),
+                              )
+                            }
+                          />
+                          <input
+                            type="text"
+                            className="sw-input"
+                            placeholder={t.parallelGroupPlaceholder}
+                            value={st.parallelGroup ?? ''}
+                            onChange={(e) =>
+                              setSteps((prev) =>
+                                prev.map((x) => (x.id === st.id ? { ...x, parallelGroup: e.target.value } : x)),
+                              )
+                            }
+                          />
+                        </div>
+                        <label className="sw-toggle-row">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(st.checkpoint)}
+                            onChange={(e) =>
+                              setSteps((prev) =>
+                                prev.map((x) => (x.id === st.id ? { ...x, checkpoint: e.target.checked } : x)),
+                              )
+                            }
+                          />
+                          <span>{t.humanCheckpointLabel}</span>
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="sw-btn sw-btn--primary"
+                  disabled={busy || !weaveName.trim() || steps.length === 0}
+                  onClick={() => void saveWeaveTemplate()}
+                >
+                  {t.btnSaveWeave} ({steps.length})
+                </button>
+              </div>
+
+              {/* Right: Saved Weave Templates */}
+              <div className="sw-section">
+                <h3 className="sw-section-title">
+                  {t.savedWeavesTitle} ({savedTemplates.length})
+                </h3>
+                <input
+                  type="text"
+                  className="sw-input"
+                  placeholder={t.weaveTaskPlaceholder}
+                  value={weaveTask}
+                  onChange={(e) => setWeaveTask(e.target.value)}
+                />
+                {savedTemplates.length === 0 ? (
+                  <p className="sw-muted">{t.noWeavesSaved}</p>
+                ) : (
+                  <div className="sw-step-list">
+                    {savedTemplates.map((tpl) => (
+                      <div key={tpl.id} className="sw-step-card">
+                        <div className="sw-param-head">
+                          <strong>{tpl.name}</strong>
+                          <button
+                            type="button"
+                            className="sw-btn sw-btn--xs"
+                            disabled={busy}
+                            onClick={async () => {
+                              if (!app) return;
+                              const res = await callSaveOverlay(app, { deleteWeaveId: tpl.id });
+                              if (res.ok) onGraphUpdated(res.graph);
+                              onStatusToast(`${t.btnDelete}: ${tpl.name}`);
+                            }}
+                          >
+                            {t.btnDelete}
+                          </button>
+                        </div>
+                        <code className="sw-asset-path">
+                          {tpl.steps.map((s) => `/${s.skillId}`).join(' → ')}
+                        </code>
+                        <div className="sw-action-row">
+                          {canSendMessage && (
+                            <button
+                              type="button"
+                              className="sw-btn sw-btn--primary sw-btn--xs"
+                              disabled={busy}
+                              onClick={() => void launchWeave(tpl, 'current')}
+                            >
+                              {t.btnRunInChat}
+                            </button>
+                          )}
+                          {canSendMessage && (
+                            <button
+                              type="button"
+                              className="sw-btn sw-btn--xs"
+                              disabled={busy}
+                              onClick={() => void launchWeave(tpl, 'new')}
+                            >
+                              {t.btnNewSession}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="sw-btn sw-btn--xs"
+                            disabled={busy}
+                            onClick={() => void launchWeave(tpl, 'copy')}
+                          >
+                            {t.btnCopyPrompt}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="sw-inspector-body">
+              <div className="sw-tab-bar">
+                <button
+                  type="button"
+                  className={`sw-tab-btn ${vaultTab === 'slim' ? 'is-active' : ''}`}
+                  onClick={() => setVaultTab('slim')}
+                >
+                  {t.vaultTabSlim}
+                </button>
+                <button
+                  type="button"
+                  className={`sw-tab-btn ${vaultTab === 'manifest' ? 'is-active' : ''}`}
+                  onClick={() => setVaultTab('manifest')}
+                >
+                  {t.vaultTabManifest}
+                </button>
+                <button
+                  type="button"
+                  className={`sw-tab-btn ${vaultTab === 'ai' ? 'is-active' : ''}`}
+                  onClick={() => setVaultTab('ai')}
+                >
+                  {t.vaultTabAi}
+                </button>
+              </div>
+
+              {vaultTab === 'slim' && (
+                <div className="sw-section">
+                  <h3 className="sw-section-title">{t.slimSectionTitle}</h3>
+                  <div className="sw-action-row">
+                    <select
+                      className="sw-select"
+                      value={selectedPackId}
+                      onChange={(e) => setSelectedPackId(e.target.value)}
+                    >
+                      <option value="__all__">{t.allInstalledPacks}</option>
+                      {graph.packs.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.skillCount} · ~{formatTokenCount(p.promptTokens)} tok)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <label className="sw-toggle-row">
+                    <input
+                      type="checkbox"
+                      checked={keepWorkflows}
+                      onChange={(e) => setKeepWorkflows(e.target.checked)}
+                    />
+                    <span>{t.keepWorkflowsLabel}</span>
+                  </label>
+
+                  {slimPreview && (
+                    <div className="sw-alert sw-alert--ok">
+                      <strong>{t.projectedSavingsTitle}</strong> {slimPreview.exposedSkills.length}/
+                      {slimPreview.totalSkills} {t.skillsExposedUnit} ·{' '}
+                      <code>
+                        {formatTokenCount(slimPreview.beforePromptTokens)} →{' '}
+                        {formatTokenCount(slimPreview.afterPromptTokens)} tok
+                      </code>{' '}
+                      (<strong>-{slimPreview.reductionPercent}%</strong>). {t.hiddenL2Hint}
+                    </div>
+                  )}
+
+                  <div className="sw-action-row">
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn--primary"
+                      disabled={busy || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        setBusy(true);
+                        try {
+                          const res = await callContextSlim(app, {
+                            action: 'apply',
+                            packIds: selectedPackId === '__all__' ? undefined : [selectedPackId],
+                            keepWorkflows,
+                          });
+                          onStatusToast(`${res.skillsJsonPath}`);
+                        } catch (err) {
+                          onStatusToast(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t.btnApplySlim}
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-btn"
+                      disabled={busy || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        setBusy(true);
+                        try {
+                          const res = await callContextSlim(app, { action: 'restore' });
+                          onStatusToast(`${t.btnRestoreFull}: ${res.mode}`);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t.btnRestoreFull}
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-btn"
+                      disabled={busy || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        setBusy(true);
+                        try {
+                          const res = await callContextSlim(app, {
+                            action: 'export-router',
+                            packIds: selectedPackId === '__all__' ? undefined : [selectedPackId],
+                          });
+                          if (res.bundle) {
+                            setRouterBundle(res.bundle);
+                            onStatusToast(`AERS Root Router (${res.bundle.skillCount})`);
+                          }
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t.btnExportRouter}
+                    </button>
+                  </div>
+
+                  {routerBundle && (
+                    <div className="sw-section">
+                      <div className="sw-param-head">
+                        <h4 className="sw-section-title">{t.aersRouterTitle}</h4>
+                        <div className="sw-action-row">
+                          <button
+                            type="button"
+                            className="sw-btn sw-btn--xs"
+                            onClick={() => void copyTextToClipboard(routerBundle.rootSkillMd).then(() => onStatusToast(t.btnCopySkillMd))}
+                          >
+                            {t.btnCopySkillMd}
+                          </button>
+                          <button
+                            type="button"
+                            className="sw-btn sw-btn--xs"
+                            onClick={() => void copyTextToClipboard(routerBundle.catalogJson).then(() => onStatusToast(t.btnCopyCatalog))}
+                          >
+                            {t.btnCopyCatalog}
+                          </button>
+                        </div>
+                      </div>
+                      <pre className="sw-pre sw-pre--tall">{routerBundle.rootSkillMd}</pre>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {vaultTab === 'manifest' && (
+                <div className="sw-section">
+                  <h3 className="sw-section-title">{t.manifestSectionTitle}</h3>
+                  <div className="sw-action-row">
+                    <select
+                      className="sw-select"
+                      value={selectedPackId}
+                      onChange={(e) => setSelectedPackId(e.target.value)}
+                    >
+                      {graph.packs.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.skillCount})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn--sm"
+                      disabled={busy || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        const res = await callManifestAndAi(app, {
+                          action: 'export-manifest',
+                          packId: selectedPackId === '__all__' ? graph.packs[0]?.id : selectedPackId,
+                        });
+                        if (res.json) {
+                          setManifestJson(res.json);
+                          onStatusToast(t.btnExportPackJson);
+                        }
+                      }}
+                    >
+                      {t.btnExportPackJson}
+                    </button>
+                  </div>
+
+                  <textarea
+                    className="sw-textarea"
+                    rows={10}
+                    placeholder={t.manifestPlaceholder}
+                    value={manifestJson}
+                    onChange={(e) => setManifestJson(e.target.value)}
+                  />
+                  <div className="sw-action-row">
+                    <button
+                      type="button"
+                      className="sw-btn"
+                      disabled={!manifestJson.trim()}
+                      onClick={() => void copyTextToClipboard(manifestJson).then(() => onStatusToast(t.btnCopyJson))}
+                    >
+                      {t.btnCopyJson}
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn--primary"
+                      disabled={busy || !manifestJson.trim() || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        setBusy(true);
+                        try {
+                          const res = await callManifestAndAi(app, {
+                            action: 'import-manifest',
+                            payloadJson: manifestJson,
+                          });
+                          if (res.graph) onGraphUpdated(res.graph);
+                          onStatusToast(`${res.importedPack} (+${res.importedSkills})`);
+                        } catch (err) {
+                          onStatusToast(err instanceof Error ? err.message : String(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t.btnImportOverlay}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {vaultTab === 'ai' && (
+                <div className="sw-section">
+                  <h3 className="sw-section-title">{t.aiSectionTitle}</h3>
+                  <div className="sw-action-row">
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn--sm"
+                      disabled={busy || !app}
+                      onClick={async () => {
+                        if (!app) return;
+                        const res = await callManifestAndAi(app, {
+                          action: 'ai-prompt',
+                          packId: 'standalone',
+                        });
+                        if (res.prompt) {
+                          setAiPromptText(res.prompt);
+                          onStatusToast(`${res.targetSkillIds?.length ?? 0} standalone`);
+                        }
+                      }}
+                    >
+                      {t.btnGeneratePrompt}
+                    </button>
+                    {canSendMessage && aiPromptText && (
+                      <button
+                        type="button"
+                        className="sw-btn sw-btn--primary sw-btn--sm"
+                        onClick={async () => {
+                          if (!app) return;
+                          const r = await sendToCurrentConversation(app, aiPromptText);
+                          onStatusToast(r.message);
+                        }}
+                      >
+                        {t.btnSendPromptChat}
+                      </button>
+                    )}
+                    {aiPromptText && (
+                      <button
+                        type="button"
+                        className="sw-btn sw-btn--sm"
+                        onClick={() => void copyTextToClipboard(aiPromptText).then(() => onStatusToast(t.btnCopyPrompt))}
+                      >
+                        {t.btnCopyPrompt}
+                      </button>
+                    )}
+                  </div>
+
+                  {aiPromptText && <pre className="sw-pre">{aiPromptText.slice(0, 600)}…</pre>}
+
+                  <textarea
+                    className="sw-textarea"
+                    rows={6}
+                    placeholder={t.aiResponsePlaceholder}
+                    value={aiResponseJson}
+                    onChange={(e) => setAiResponseJson(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="sw-btn sw-btn--primary"
+                    disabled={busy || !aiResponseJson.trim() || !app}
+                    onClick={async () => {
+                      if (!app) return;
+                      setBusy(true);
+                      try {
+                        const res = await callManifestAndAi(app, {
+                          action: 'import-ai-proposals',
+                          payloadJson: aiResponseJson,
+                        });
+                        if (res.graph) onGraphUpdated(res.graph);
+                        const rej = res.rejectedEdges?.length ?? 0;
+                        onStatusToast(
+                          `+${res.acceptedPackOverrides} packs, +${res.acceptedEdges} edges${rej > 0 ? ` (${rej} rejected)` : ''}`,
+                        );
+                      } catch (err) {
+                        onStatusToast(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t.btnValidateCommitAi}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

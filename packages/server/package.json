@@ -1,0 +1,15 @@
+{
+  "name": "@skill-weave/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "@skill-weave/core": "*",
+    "zod": "^4.2.0"
+  }
+}

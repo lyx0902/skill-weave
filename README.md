@@ -1,0 +1,251 @@
+<div align="center">
+  <img src="plugin-template/assets/logo.svg" width="72" height="72" alt="SkillWeave Logo" />
+  <h1>SkillWeave</h1>
+  <p><strong>Antigravity 原生多级 Skill 图谱管理与可视化编排插件</strong></p>
+  <p>多源增量扫描、四层有类型依赖图谱、5 维静态健康体检、Weave 跨包编排、参数化启动与断点续跑、上下文瘦身、中英双语工作台、独立 CLI</p>
+  <p>v0.1.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p><strong>简体中文</strong> | <a href="README_EN.md">English</a></p>
+  <p>
+    <a href="#界面预览">界面预览</a> |
+    <a href="#为什么需要-skillweave">为什么需要</a> |
+    <a href="#主要功能">主要功能</a> |
+    <a href="#快速安装与使用">快速安装</a> |
+    <a href="#面向-agent-的-mcp-工具分层">MCP 工具</a> |
+    <a href="#独立-cli-与-ci-集成">独立 CLI</a> |
+    <a href="#配置说明语义模型与数据目录">配置与数据目录</a>
+  </p>
+</div>
+
+<p align="center">
+  <img src="docs/images/hero-workbench.png" alt="SkillWeave 全屏工作台界面预览" width="100%" />
+</p>
+
+> 通过官方 MCP App 协议挂载在 Antigravity 左侧栏（全屏视图）与右侧对话侧栏（Side Pane）双入口。只读扫描本地多源 `SKILL.md` 仓库，所有手动分组、新增连线与自定义工作流模板均独立保存在插件数据目录 `overlay.json` 中，**绝不修改任何原始 Skill 文件**。
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <th width="50%">5 维依赖体检、幽灵缺失节点与深色主题</th>
+    <th width="50%">动态参数表单、阶段门控与一键启动台</th>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/images/card-diagnostics-dark.png" alt="暗黑主题下的路由器依赖图与缺失 Skill 体检告警" width="100%" />
+      <p>跟随客户端自动切换深色与浅色主题；按「告警」一键筛选异常 Skill，画布中以红色虚线直观标出被引用但未安装的幽灵依赖节点（如 <code>frontend-design</code>、<code>chrome-devtools</code>），右侧同步列出逐条修复建议。</p>
+    </td>
+    <td>
+      <img src="docs/images/card-runner.png" alt="参数化管线启动台与阶段选择" width="100%" />
+      <p>自动解析 <code>SKILL.md</code> 中的参数声明、默认值、枚举约束与阶段列表，以表单方式填写运行参数、指定起始阶段或开启阶段门控，一键发送至当前对话、后台新会话或复制规范指令。</p>
+    </td>
+  </tr>
+  <tr>
+    <th>Weave 编排工作室：跨套件自由组装工作流</th>
+    <th>Vault 瘦身库：一键压缩首轮 Prompt Token</th>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/images/card-weave-studio.png" alt="Weave 跨套件自定义 DAG 模板编排工作台" width="100%" />
+      <p>将不同 Skill 包里的独立技能（如 <code>brand</code> → <code>ui-ux-pro-max</code> → <code>design-system</code> → <code>ui-styling</code> → <code>impeccable</code>）编织为可复用模板，支持标注产物交接契约、并行组与人工确认检查点，填完需求一键开跑。</p>
+    </td>
+    <td>
+      <img src="docs/images/card-vault-slim.png" alt="Vault 上下文瘦身预览与 Token 节省统计" width="100%" />
+      <p>针对大型 Skill 套件（如 ARIS 80 个 Skill），直观预览分层暴露方案（仅暴露顶层入口管线/路由，本例节省 <strong>82.5%</strong> 首轮 Token），支持带 <code>.bak</code> 自动备份的无损切换与 AERS 根路由包导出。</p>
+    </td>
+  </tr>
+  <tr>
+    <th>无侵入 Overlay 覆写编辑与 DAG 无环校验</th>
+    <th>中英双语实时切换与列表/Token 账单视图</th>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/images/card-edit-overlay.png" alt="右侧编辑栏与 Propose-then-Commit 类型化边覆写" width="100%" />
+      <p>无需改动原文件即可调整 Skill 所属套件、隐藏冗余技能或增删类型化依赖边；写入前自动执行无环校验与冲突非矛盾校验，完整记录 Append-Only 操作日志并支持一键撤销与重置。</p>
+    </td>
+    <td>
+      <img src="docs/images/card-en-list.png" alt="英文界面与列表视图展示角色与 Token 占用" width="100%" />
+      <p>顶栏一键切换「简体中文 / English」，无需重启；支持在交互式有向图画布与结构化列表视图间自由切换，快速检索角色分布、Token 体积占比与异常条目。</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 为什么需要 SkillWeave
+
+当本地积累了 50～2,000+ 个 `SKILL.md`（如科研流水线 ARIS、设计套件 ClaudeKit、内建工具与个人技能）时，原生扁平列表很快会遇到 3 个典型痛点：
+
+1. **看不清上下游层级**：L0 总管线 → L1 子工作流 → L2 原子技能的调用链、路由器扇出关系与阶段产物交接全部混排在一起，难以判断该从哪个入口触发。
+2. **断链与漂移静默失败**：Skill 中引用了未安装的外部依赖、正文提到的 `references/*.md` 或 `scripts/*` 文件在磁盘缺失、或者新旧版本并存弃用，往往要等 Agent 跑到一半报错才发现。
+3. **首轮提示词膨胀拖垮路由**：实证研究（SkillsBench、GraSP、SkillDAG）表明，把几十上百个底层 Skill 平铺注入系统上下文，不仅浪费大量 Token，还会显著降低模型选对 Skill 的准确率。
+
+**SkillWeave** 将零散的 `SKILL.md` 静态编译为可交互的四层有类型有向图，既为人类提供直观的可视化工作台，也为 AI Agent 提供精准的按需图谱检索接口。
+
+---
+
+## 主要功能
+
+- **多源毫秒级增量扫描**：自动汇总工作区（`.agents/skills` 与 `skills.json`）、用户全局目录（`~/.agents/skills`、`~/.gemini/config/skills`）、已安装插件、Antigravity 内建技能及 AERS `catalog/skills.json`。内置内容指纹缓存，实测 114 个真实 Skill 冷扫描 `< 260ms`、热缓存 `< 15ms`。
+- **六路确定性抽取与四层语义图谱**：零 LLM 成本自动还原 `order`（顺序 / 分支 / 路由）、`data`（阶段产物传递）、`state`（硬依赖 / 调用）与 `relation`（替代 / 冲突 / 相似）四类关系边，并准确区分路由表与对比表，避免误连。
+- **5 维静态健康体检与 Token 预算账单**：一键扫描缺失外部 Skill、Markdown 正文与本地脚本/参考文件的漂移、依赖环路、已弃用或冲突变体、环境前提依赖，同时统计每个套件与单个 Skill 的 Prompt / 正文 Token 占用。
+- **双入口自适应三栏工作台**：
+  - **左栏多级技能树**：自动聚包（ARIS / ClaudeKit / Builtin / Plugin / Standalone）、L0→L1→L2 嵌套展开、Token 徽标与「全部 / 管线 / 工作区 / 告警」快捷筛选。
+  - **中栏自适应画布与列表**：基于 Dagre 的交互式 SVG 有向图（缩放、拖拽、一键居中适配、高频公共工具自动折叠防毛线球、悬停高亮完整上下游链路）+ 结构化列表双视图。
+  - **右栏详情、运行台与编辑器**：支持源码一键打开、单体内部资产下钻、动态参数表单与预设保存、**子图局部断点续跑**（探测磁盘已有产物，跳过上游已完成阶段只重跑受影响下游）以及无侵入覆写编辑。
+- **Weave 跨包编排工作室**：突破单个套件边界，把任意已安装 Skill 串联为自定义多阶段 DAG 模板，配置每步的指导语、产物契约、并行组与人工检查点（Checkpoint），保存后随时一键运行。
+- **Vault 上下文瘦身与生态互通**：支持预览并应用工作区 `skills.json` 分层暴露（通常减少 70%–85% 首轮 Prompt Token，自动 `.bak` 备份与一键恢复）、导出 AERS 风格根路由包、导入导出 `skill-pack.json` 分享团队编排，以及为散落 Standalone Skill 生成 AI 语义聚类提示词。
+- **原生中英双语切换**：工作台顶栏提供实时 `中 / EN` 切换按钮，覆盖导航、图例、体检告警、编排弹窗与瘦身库全部文案。
+
+---
+
+## 快速安装与使用
+
+> 环境要求：已安装 Antigravity，且本机具备 **Node.js `>= 20`**（从源码构建安装还需 **npm `>= 10`**）。无需在插件市场上架或注册，安装到本地插件目录即可自动发现启用。
+
+### 方式一：发给 Agent 自动安装（推荐）
+
+直接将下面这段提示词发给 Antigravity（或其他可执行本地命令的编码 Agent）：
+
+> 请帮我克隆并安装 SkillWeave 插件（`https://github.com/lyx0902/skill-weave` ）。先阅读 `README.md`，依次执行 `npm install`、`npm run build`、`npm run install:plugin`，最后运行 `node scripts/reload-mcp.mjs --verify` 热重载并确认 11 个 MCP 工具状态为 `MCP_SERVER_STATUS_READY`。不要改动我原有的任何 `SKILL.md` 文件。
+
+### 方式二：命令行手动构建与安装
+
+```bash
+# 1. 克隆仓库并安装依赖
+npm install
+
+# 2. 构建核心引擎、单文件前端 UI、MCP Server 与独立 CLI
+npm run build
+
+# 3. 正式安装至 Antigravity 插件目录（~/.gemini/config/plugins/skill-weave/）
+# 装完后产物完全自包含，删掉源码仓库也不影响正常使用
+npm run install:plugin
+```
+
+> 安装完成后，直接**重启 Antigravity**（或在设置页刷新 MCP 服务）即可生效。
+> 若你是直接在 Antigravity Agent 内置终端中运行，可执行 `node scripts/reload-mcp.mjs --verify` 免重启热重载；若你在做插件二次开发，可用 `npm run install:plugin:dev` 让前端 UI 重建后直接生效。
+
+### 方式三：下载 Release 免构建 ZIP 包（无需 `npm install`）
+
+如果你拿到的是打包好的 `skill-weave-v0.1.0.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
+
+```powershell
+# Windows (PowerShell)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+```sh
+# macOS / Linux
+sh ./install.sh
+```
+
+### 双入口打开方式
+
+安装完成后，可以通过 Antigravity 的两个原生入口使用 SkillWeave：
+
+| 入口位置 | 视图模式 | 适用场景 |
+| :--- | :--- | :--- |
+| **左侧主导航栏 → SkillWeave** | 全屏工作台（`global`） | 全景浏览大中型 Skill 图谱、排查依赖告警、编排 Weave 模板、配置 Vault 上下文瘦身 |
+| **对话右侧 `+` 面板 → SkillWeave** | 对话侧栏（`aux_pane`） | 边聊天边查图、一键在侧栏打开目标 `SKILL.md`、直接将编排指令发送至当前对话或后台新会话 |
+
+### 更新与卸载
+
+- **开发期热更新**：开发模式下（`npm run install:plugin:dev`）修改前端代码后直接运行 `npm run build` 刷新即可；修改服务端代码后再执行一次 `npm run install:plugin:dev` 并重载 MCP。
+- **一键打分发包**：运行 `npm run package:release`，会在 `dist/release/` 下生成自包含的 `skill-weave-v<version>.zip` 与 `.sha256` 校验文件，可直接上传 GitHub Releases 或发给他人使用。
+- **完全卸载**：运行 Release 包中的 `uninstall.ps1` / `uninstall.sh`，或手动删除 `~/.gemini/config/plugins/skill-weave/` 目录并重启 Antigravity。若需同时清理自定义模板与覆写记录，再删除 `~/.gemini/antigravity/plugin_data/skill-weave/`；**卸载不会影响任何原始 Skill 与聊天记录**。
+
+---
+
+## 面向 Agent 的 MCP 工具分层
+
+为避免插件自身占用过多模型上下文，SkillWeave 严格遵循 **模型工具极简、交互工具私有** 的设计原则：
+
+| 可见性 | 工具名 | 用途说明 |
+| :--- | :--- | :--- |
+| **模型可见** | `open_skill_hub` | 打开 SkillWeave 可视化工作台，可指定聚焦某个套件 `packId` 或技能 `skillName` |
+| **模型可见** | `search_skill_graph` | 按中英文关键词在图谱中检索匹配 Skill，返回精确路径、前置依赖、所属阶段与弃用/冲突告警，让 Agent 按需只读 1–2 个文件 |
+| **模型可见** | `resolve_skill_pipeline` | 解析指定 Pipeline/Router 的有序阶段、上下游依赖、产物契约、参数定义与缺失依赖清单 |
+| **仅 UI 可见（8 个）** | `app_ping`、`app_scan_graph`、`app_read_skill_detail`、`app_save_overlay`、`app_build_invocation`、`app_read_run_state`、`app_context_slim`、`app_manifest_and_ai` | 仅供工作台前端内部调用（`visibility: ["app"]`），不进入模型工具列表，零额外提示词开销 |
+
+---
+
+## 独立 CLI 与 CI 集成
+
+除 Antigravity 插件外，构建产物 `dist/cli.mjs` 可独立用于 CI 流水线或任何外部 Agent Harness（无需启动 Antigravity）：
+
+```bash
+# 扫描本地 Skill 并输出套件与 Token 汇总（加 --json 便于脚本消费）
+node dist/cli.mjs scan
+node dist/cli.mjs scan --workspace /path/to/repo --json
+
+# 类型化图谱检索（返回匹配项、前置依赖、父级阶段上下文与冲突告警）
+node dist/cli.mjs search "frontend design" --json
+
+# 导出 Mermaid 流程图或 Graphviz DOT 拓扑图
+node dist/cli.mjs graph --pack aris --format mermaid
+node dist/cli.mjs graph --skill paper-writing --format dot
+
+# 5 维静态健康检查（存在缺失依赖，或 --strict 下有告警/超出 Token 预算时返回退出码 1）
+node dist/cli.mjs check --max-pack-tokens 8000 --strict
+
+# 预览上下文瘦身 Token 收益 & 导出 AERS 风格根路由包
+node dist/cli.mjs slim-preview --pack aris
+node dist/cli.mjs export-router --pack aris --out ./aris-router
+```
+
+---
+
+## 配置说明、语义模型与数据目录
+
+<details>
+<summary><strong>展开查看扫描目录来源、四层语义边定义、数据存储路径与开发验证命令</strong></summary>
+
+### 1. 自动扫描来源
+
+| 来源范围 | 默认路径 | 说明 |
+| :--- | :--- | :--- |
+| 工作区级 | `<workspace>/.agents/skills/`、`<workspace>/.agents/skills.json` | 优先识别当前项目自定义 Skill 与分层暴露配置 |
+| 用户全局级 | `~/.agents/skills/`、`~/.gemini/config/skills/` | 扫描个人安装的技能套件（如 ARIS、ClaudeKit、Impeccable 等） |
+| 插件扩展级 | `~/.gemini/config/plugins/*/skills/` | 自动归类到对应插件命名空间 |
+| 系统内建级 | `~/.gemini/antigravity/builtin/skills/` | 只读扫描 Antigravity 内建技能 |
+| AERS 目录索引 | `catalog/skills.json` | 自动兼容 AERS 风格分级目录结构 |
+
+### 2. 四层有类型语义边
+
+| 语义层 | 边类型 | 含义与来源 |
+| :--- | :--- | :--- |
+| `order`（执行顺序） | `sequence`、`branch`、`route` | 阶段串行流程、条件分支与路由表扇出 |
+| `data`（产物数据流） | `artifact_flow` | 上游产出文件（如 `MASTER.md`、`tokens.css`）与下游输入契约 |
+| `state`（硬依赖状态） | `requires`、`calls` | 显式前置依赖与阶段内部工具/子技能调用 |
+| `relation`（版本与互斥） | `supersedes`、`conflicts_with`、`similar_to` | 新旧替代、互斥冲突（覆写加边时防矛盾）与对比表相似关系 |
+
+### 3. 数据存储与环境变量
+
+| 路径 / 变量 | 说明 |
+| :--- | :--- |
+| `~/.gemini/config/plugins/skill-weave/` | 插件安装目录（含 `plugin.json`、`mcp_config.json`、`dist/server.mjs` 等） |
+| `~/.gemini/antigravity/plugin_data/skill-weave/overlay.json` | 独立持久化的 v2 覆写文档（保存自定义套件归属、手动边、Weave 模板、参数预设与可撤销日志） |
+| `SKILL_WEAVE_APP_HTML` | 开发模式（`--dev`）指向 `packages/ui/dist/app.html`，支持改完前端直接刷新生效 |
+| `SKILL_WEAVE_DATA_DIR` | 自定义插件数据持久化目录（默认由 Antigravity `${PLUGIN_DATA}` 传入） |
+
+### 4. 开发与测试验证命令
+
+```bash
+npm run typecheck              # 全 4 个子包（core / server / ui / cli）严格 TypeScript 类型检查
+npm test                       # 运行 Vitest 单元测试与真实场景黄金集回归测试
+node scripts/bench-scan.mjs    # 冷扫描 / 热缓存扫描性能基准测试
+node scripts/eval-paired.mjs   # 上下文瘦身与路由精准度配对评测脚本
+```
+
+</details>
+
+---
+
+## 开源协议与文档
+
+- **开源协议**：MIT License
+- **架构设计**：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **里程碑与路线图**：[docs/PLAN.md](docs/PLAN.md)
+- **相关调研参考**：[docs/skill-graph-references.md](docs/skill-graph-references.md)

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="sw-bg" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="55%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+    <linearGradient id="sw-edge" x1="28" y1="36" x2="100" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded badge with ~10% outer margin (13px) for crisp contrast on light and dark themes -->
+  <rect x="14" y="14" width="100" height="100" rx="24" fill="url(#sw-bg)"/>
+  <rect x="15" y="15" width="98" height="98" rx="23" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2"/>
+  <!-- Woven pipeline paths -->
+  <path d="M38 44 C54 44, 54 64, 68 64 C80 64, 82 44, 92 44" stroke="url(#sw-edge)" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M38 84 C54 84, 54 64, 68 64 C80 64, 82 84, 92 84" stroke="#A5F3FC" stroke-width="5.5" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M38 64 H92" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 0" stroke-opacity="0.5"/>
+  <!-- Pipeline nodes -->
+  <circle cx="38" cy="44" r="7.5" fill="#FFFFFF"/>
+  <circle cx="38" cy="84" r="7.5" fill="#CFFAFE"/>
+  <circle cx="66" cy="64" r="9.5" fill="#FFFFFF" stroke="#1E1B4B" stroke-opacity="0.25" stroke-width="2"/>
+  <circle cx="66" cy="64" r="4" fill="#4F46E5"/>
+  <circle cx="92" cy="44" r="7.5" fill="#FFFFFF"/>
+  <circle cx="92" cy="84" r="7.5" fill="#CFFAFE"/>
+</svg>

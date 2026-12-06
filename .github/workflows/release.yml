@@ -1,0 +1,89 @@
+name: Release SkillWeave
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.1.0). Leave empty to use plugin.json version.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Typecheck and run unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build and package standalone Release ZIP
+        run: |
+          command -v zip >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y zip)
+          npm run package:release
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            VER=$(node -p "require('./plugin-template/plugin.json').version")
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          ls -lh dist/release/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ZIP_FILE=$(ls dist/release/skill-weave-v*.zip | head -n 1)
+          SHA_FILE=$(ls dist/release/skill-weave-v*.zip.sha256 | head -n 1)
+          printf '%s\n' \
+            '## SkillWeave 预构建免编译安装包 / Prebuilt Release Bundle' \
+            '' \
+            '本压缩包已内置单文件前端 UI、MCP Server 与一键安装脚本，**无需执行 `npm install` 或 `npm run build`**（仅需本机已安装 Node.js >= 20）。' \
+            '' \
+            '### 快速安装 / Quick Install' \
+            '1. 下载并解压下方的 `skill-weave-*.zip`' \
+            '2. 在解压目录运行：' \
+            '   - **Windows (PowerShell)**: `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`' \
+            '   - **macOS / Linux**: `sh ./install.sh`' \
+            '3. 重启 Antigravity（或在设置中重载 MCP 服务）即可在左侧栏与对话右侧 `+` 面板看到 **SkillWeave**。' \
+            > /tmp/release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_FILE" "$SHA_FILE" --clobber
+          else
+            gh release create "$TAG" "$ZIP_FILE" "$SHA_FILE" \
+              --title "SkillWeave $TAG" \
+              --notes-file /tmp/release-notes.md \
+              --generate-notes
+          fi

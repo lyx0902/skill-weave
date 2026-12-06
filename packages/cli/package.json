@@ -1,0 +1,15 @@
+{
+  "name": "@skill-weave/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "skill-weave": "../../dist/cli.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@skill-weave/core": "*"
+  }
+}

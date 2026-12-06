@@ -1,0 +1,31 @@
+{
+  "name": "skill-weave",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Antigravity multi-level Skill graph management, dependency diagnostics, and Pipeline visual orchestrator",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:core": "npm --workspace=@skill-weave/core run build",
+    "build:ui": "npm --workspace=@skill-weave/ui run build",
+    "typecheck": "npm --workspace=@skill-weave/core run typecheck && npm --workspace=@skill-weave/server run typecheck && npm --workspace=@skill-weave/ui run typecheck && npm --workspace=@skill-weave/cli run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "install:plugin": "node scripts/install.mjs",
+    "install:plugin:dev": "node scripts/install.mjs --dev",
+    "package:release": "node scripts/package-release.mjs",
+    "reload:mcp": "node scripts/reload-mcp.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

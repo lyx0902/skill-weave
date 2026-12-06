@@ -1,0 +1,15 @@
+{
+  "name": "skill-weave",
+  "displayName": "SkillWeave",
+  "version": "0.1.0",
+  "description": "Multi-level Skill graph manager, dependency diagnostics, and visual Pipeline orchestrator for Antigravity.",
+  "author": "lyx0902",
+  "homepage": "https://github.com/lyx0902/skill-weave",
+  "repository": "https://github.com/lyx0902/skill-weave",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open SkillWeave to inspect my installed Skill packs and pipelines",
+    "Check my local Skills for missing dependencies or broken references",
+    "Visualize a multi-stage Skill pipeline and configure its launch parameters"
+  ]
+}
