@@ -1,7 +1,7 @@
 {
   "name": "skill-weave",
   "displayName": "SkillWeave",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Multi-level Skill graph manager, dependency diagnostics, and visual Pipeline orchestrator for Antigravity.",
   "author": "lyx0902",
   "homepage": "https://github.com/lyx0902/skill-weave",

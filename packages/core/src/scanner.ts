@@ -265,6 +265,20 @@ function buildScanRoots(config: ScanSourceConfig): RootSpec[] {
         exclude: filter.exclude,
       });
     }
+    // Cross-harness workspace skill conventions (Claude Code / Codex / Cursor)
+    const crossHarnessWs: Array<[string, string]> = [
+      [join(config.workspaceRoot, '.claude', 'skills'), 'workspace:claude'],
+      [join(config.workspaceRoot, '.codex', 'skills'), 'workspace:codex'],
+      [join(config.workspaceRoot, '.cursor', 'skills'), 'workspace:cursor'],
+    ];
+    for (const [dir, sourceLabel] of crossHarnessWs) {
+      roots.push({
+        dir,
+        scope: 'workspace',
+        sourceLabel,
+        readOnly: false,
+      });
+    }
   }
 
   if (config.extraRoots) {
@@ -289,6 +303,25 @@ function buildScanRoots(config: ScanSourceConfig): RootSpec[] {
       dir: join(userHome, '.gemini', 'config', 'skills'),
       scope: 'user-gemini',
       sourceLabel: 'user-gemini',
+      readOnly: false,
+    });
+    // Cross-harness user-global skill directories (Claude Code / Codex / Cursor)
+    roots.push({
+      dir: join(userHome, '.claude', 'skills'),
+      scope: 'user-agents',
+      sourceLabel: 'user-claude',
+      readOnly: false,
+    });
+    roots.push({
+      dir: join(userHome, '.codex', 'skills'),
+      scope: 'user-agents',
+      sourceLabel: 'user-codex',
+      readOnly: false,
+    });
+    roots.push({
+      dir: join(userHome, '.cursor', 'skills'),
+      scope: 'user-agents',
+      sourceLabel: 'user-cursor',
       readOnly: false,
     });
     roots.push(

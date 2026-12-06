@@ -65,8 +65,8 @@ flowchart TD
 ### 3.1 多源扫描与双层缓存（`scanner.ts` + `ast-parser.ts`）
 
 - **自动扫描 5 类来源**：
-  1. **工作区级**：`<workspace>/.agents/skills/` 与 `<workspace>/.agents/skills.json`；
-  2. **用户全局级**：`~/.agents/skills/`、`~/.gemini/config/skills/`；
+  1. **工作区级**：`<workspace>/.agents/skills/`（及 `skills.json`）、`.claude/skills/`、`.codex/skills/`、`.cursor/skills/`；
+  2. **用户全局级**：`~/.agents/skills/`、`~/.gemini/config/skills/`、`~/.claude/skills/`、`~/.codex/skills/`、`~/.cursor/skills/`（同名按优先级自动去重）；
   3. **已安装插件级**：`~/.gemini/config/plugins/*/skills/`（自动提取插件名称作为归属依据）；
   4. **系统内建级**：`~/.gemini/antigravity/builtin/skills/`（只读）；
   5. **AERS 目录索引**：自动识别 `catalog/skills.json` 分级索引结构。

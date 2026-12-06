@@ -3,7 +3,7 @@
   <h1>SkillWeave</h1>
   <p><strong>Antigravity 原生多级 Skill 图谱管理与可视化编排插件</strong></p>
   <p>多源增量扫描、四层有类型依赖图谱、5 维静态健康体检、Weave 跨包编排、参数化启动与断点续跑、上下文瘦身、中英双语工作台、独立 CLI</p>
-  <p>v0.2.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p>v0.2.1 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><strong>简体中文</strong> | <a href="README_EN.md">English</a></p>
   <p>
     <a href="#日常开发怎么用起来5-个真实场景">日常怎么用</a> |
@@ -167,7 +167,7 @@ npm run install:plugin
 
 ### 方式三：下载 Release 免构建 ZIP 包（无需 `npm install`）
 
-如果你拿到的是打包好的 `skill-weave-v0.2.0.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
+如果你拿到的是打包好的 `skill-weave-v0.2.1.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
 
 ```powershell
 # Windows (PowerShell)
@@ -326,8 +326,8 @@ node dist/cli.mjs export-router --pack aris --out ./aris-router
 
 | 来源范围 | 默认路径 | 说明 |
 | :--- | :--- | :--- |
-| 工作区级 | `<workspace>/.agents/skills/`、`<workspace>/.agents/skills.json` | 优先识别当前项目自定义 Skill 与分层暴露配置 |
-| 用户全局级 | `~/.agents/skills/`、`~/.gemini/config/skills/` | 扫描个人安装的技能套件（如 ARIS、ClaudeKit、Impeccable 等） |
+| 工作区级 | `<workspace>/.agents/skills/`（及 `skills.json`）、`.claude/skills/`、`.codex/skills/`、`.cursor/skills/` | 优先识别 `.agents/skills` 并自动兼容 Claude Code / Codex / Cursor 工作区技能 |
+| 用户全局级 | `~/.agents/skills/`、`~/.gemini/config/skills/`、`~/.claude/skills/`、`~/.codex/skills/`、`~/.cursor/skills/` | 自动跨客户端发现个人安装的技能套件（如 ARIS、ClaudeKit、Impeccable 等），同名按优先级自动去重 |
 | 插件扩展级 | `~/.gemini/config/plugins/*/skills/` | 自动归类到对应插件命名空间 |
 | 系统内建级 | `~/.gemini/antigravity/builtin/skills/` | 只读扫描 Antigravity 内建技能 |
 | AERS 目录索引 | `catalog/skills.json` | 自动兼容 AERS 风格分级目录结构 |

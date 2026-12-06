@@ -158,7 +158,7 @@ function SkillWeaveWorkbench() {
   // Connect to Antigravity host on mount
   useEffect(() => {
     let active = true;
-    const app = new App({ name: 'SkillWeave', version: '0.2.0' }, {});
+    const app = new App({ name: 'SkillWeave', version: '0.2.1' }, {});
     appRef.current = app;
 
     // Register handlers BEFORE connect() so no initial notification is missed

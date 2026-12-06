@@ -3,7 +3,7 @@
   <h1>SkillWeave</h1>
   <p><strong>Native Multi-Level Skill Graph Manager &amp; Visual Pipeline Orchestrator for Antigravity</strong></p>
   <p>Multi-source incremental scanning, 4-layer typed dependency graphs, 5-dimension static health diagnostics, cross-pack Weave templates, parameterized runner &amp; subgraph resume, context slimming, bilingual UI, standalone CLI</p>
-  <p>v0.2.0 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p>v0.2.1 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><a href="README.md">简体中文</a> | <strong>English</strong></p>
   <p>
     <a href="#how-to-use-it-day-to-day-5-real-workflows">Daily Workflows</a> |
@@ -167,7 +167,7 @@ npm run install:plugin
 
 ### Option 3: Zero-Build Release ZIP (No `npm install` Needed)
 
-Download `skill-weave-v0.2.0.zip` from Releases (or generate it via `npm run package:release`), unzip it, and run the bundled installer script (or copy the extracted `skill-weave/` folder into `~/.gemini/config/plugins/skill-weave/`), then restart Antigravity:
+Download `skill-weave-v0.2.1.zip` from Releases (or generate it via `npm run package:release`), unzip it, and run the bundled installer script (or copy the extracted `skill-weave/` folder into `~/.gemini/config/plugins/skill-weave/`), then restart Antigravity:
 
 ```powershell
 # Windows (PowerShell)
@@ -316,8 +316,8 @@ node dist/cli.mjs export-router --pack aris --out ./aris-router
 
 | Scope | Default Path | Notes |
 | :--- | :--- | :--- |
-| Workspace | `<workspace>/.agents/skills/`, `<workspace>/.agents/skills.json` | Project-local skills and tiered exposure config |
-| User Global | `~/.agents/skills/`, `~/.gemini/config/skills/` | Personal installed packs (ARIS, ClaudeKit, Impeccable, etc.) |
+| Workspace | `<workspace>/.agents/skills/` (`skills.json`), `.claude/skills/`, `.codex/skills/`, `.cursor/skills/` | Project-local skills across Antigravity, Claude Code, Codex, and Cursor |
+| User Global | `~/.agents/skills/`, `~/.gemini/config/skills/`, `~/.claude/skills/`, `~/.codex/skills/`, `~/.cursor/skills/` | Cross-harness personal installed packs (ARIS, ClaudeKit, Impeccable, etc.) with priority deduplication |
 | Plugins | `~/.gemini/config/plugins/*/skills/` | Grouped by plugin namespace |
 | Builtin | `~/.gemini/antigravity/builtin/skills/` | Read-only Antigravity builtin skills |
 | AERS Catalog | `catalog/skills.json` | Compatible with AERS-style hierarchical catalogs |

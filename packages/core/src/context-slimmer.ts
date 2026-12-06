@@ -2,6 +2,7 @@ import {
   copyFileSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -361,6 +362,15 @@ export function applyVaultIsolation(
 
     const srcDir = resolve(node.dirPath);
     if (!existsSync(srcDir)) continue;
+    try {
+      // Never physically move symlinked cross-harness skill directories
+      if (lstatSync(srcDir).isSymbolicLink()) {
+        skippedReadOnlyCount += 1;
+        continue;
+      }
+    } catch {
+      continue;
+    }
 
     const safePack = (node.packId || 'standalone').replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
     const dirName = basename(srcDir);

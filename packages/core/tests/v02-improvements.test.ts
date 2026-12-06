@@ -292,4 +292,93 @@ Leaf B instructions.
     expect(existsSync(join(userSkills, 'leaf-a', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(userSkills, 'leaf-b', 'SKILL.md'))).toBe(true);
   });
+
+  it('discovers Claude Code, Codex, and Cursor skill directories with priority deduplication', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sw-v021-cross-harness-'));
+    tempDirs.push(root);
+    const fakeHome = join(root, 'home');
+    const fakeWs = join(root, 'workspace');
+
+    // Workspace skills: .agents takes priority over .claude for same skill ID
+    createSkill(
+      join(fakeWs, '.agents', 'skills'),
+      'shared-skill',
+      `---
+name: shared-skill
+description: Primary copy from workspace .agents/skills
+---
+Primary.
+`,
+    );
+    createSkill(
+      join(fakeWs, '.claude', 'skills'),
+      'shared-skill',
+      `---
+name: shared-skill
+description: Duplicate copy in workspace .claude/skills
+---
+Duplicate.
+`,
+    );
+    createSkill(
+      join(fakeWs, '.cursor', 'skills'),
+      'cursor-ws-tool',
+      `---
+name: cursor-ws-tool
+description: Workspace Cursor skill
+---
+Cursor ws.
+`,
+    );
+
+    // User-global skills across Claude Code / Codex / Cursor
+    createSkill(
+      join(fakeHome, '.claude', 'skills'),
+      'claude-global-tool',
+      `---
+name: claude-global-tool
+description: Global Claude Code skill
+---
+Claude global.
+`,
+    );
+    createSkill(
+      join(fakeHome, '.codex', 'skills'),
+      'codex-global-tool',
+      `---
+name: codex-global-tool
+description: Global Codex CLI skill
+---
+Codex global.
+`,
+    );
+    createSkill(
+      join(fakeHome, '.cursor', 'skills'),
+      'cursor-global-tool',
+      `---
+name: cursor-global-tool
+description: Global Cursor skill
+---
+Cursor global.
+`,
+    );
+
+    const graph = buildSkillGraph(
+      {
+        homeDir: fakeHome,
+        workspaceRoot: fakeWs,
+        includeDefaults: true,
+      },
+      new SkillParseCache(),
+    );
+
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+    expect(byId.get('shared-skill')?.sourceLabel).toBe('workspace');
+    expect(byId.get('shared-skill')?.description).toContain('Primary copy');
+    expect(byId.get('cursor-ws-tool')?.scope).toBe('workspace');
+    expect(byId.get('cursor-ws-tool')?.sourceLabel).toBe('workspace:cursor');
+    expect(byId.get('claude-global-tool')?.sourceLabel).toBe('user-claude');
+    expect(byId.get('codex-global-tool')?.sourceLabel).toBe('user-codex');
+    expect(byId.get('cursor-global-tool')?.sourceLabel).toBe('user-cursor');
+  });
 });
