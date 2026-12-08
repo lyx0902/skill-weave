@@ -10,7 +10,7 @@ import {
   sendToCurrentConversation,
   sendToNewConversation,
 } from '../lib/host-bridge.js';
-import { useI18n } from '../lib/i18n.js';
+import { localizedRoleLabel, useI18n } from '../lib/i18n.js';
 import {
   formatTokenCount,
   type EdgeKind,
@@ -347,13 +347,15 @@ export function StudioModal({
   onGraphUpdated,
   onStatusToast,
 }: StudioModalProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // Weave Composer state (M4 T4.2)
   const [weaveName, setWeaveName] = useState('');
   const [weaveDesc, setWeaveDesc] = useState('');
   const [weaveTask, setWeaveTask] = useState('');
   const [steps, setSteps] = useState<UiWeaveStep[]>([]);
   const [pickSkill, setPickSkill] = useState('');
+  const [viewingWeaveId, setViewingWeaveId] = useState<string | null>(null);
+  const [editingWeaveId, setEditingWeaveId] = useState<string | null>(null);
 
   // Vault / Slimming & Manifest / AI state (M5 T5.1-T5.3)
   const [vaultTab, setVaultTab] = useState<'slim' | 'manifest' | 'ai'>('slim');
@@ -370,6 +372,17 @@ export function StudioModal({
     () => graph.nodes.filter((n) => n.role !== 'ghost-missing').sort((a, b) => a.id.localeCompare(b.id)),
     [graph.nodes],
   );
+
+  const nodeById = useMemo(
+    () => new Map(graph.nodes.map((n) => [n.id, n])),
+    [graph.nodes],
+  );
+
+  useEffect(() => {
+    if (mode !== 'weave') {
+      setViewingWeaveId(null);
+    }
+  }, [mode]);
 
   useEffect(() => {
     if (mode === 'vault' && vaultTab === 'slim' && app) {
@@ -389,6 +402,12 @@ export function StudioModal({
 
   const canSendMessage = Boolean(app && hostCapabilities?.message);
   const savedTemplates = graph.overlay?.weaveTemplates ?? [];
+  const viewingTemplate = viewingWeaveId
+    ? savedTemplates.find((tpl) => tpl.id === viewingWeaveId) ?? null
+    : null;
+  const editingTemplate = editingWeaveId
+    ? savedTemplates.find((tpl) => tpl.id === editingWeaveId) ?? null
+    : null;
 
   const addWeaveStep = () => {
     if (!pickSkill) return;
@@ -404,27 +423,90 @@ export function StudioModal({
     setPickSkill('');
   };
 
+  const moveWeaveStep = (index: number, delta: -1 | 1) => {
+    setSteps((prev) => {
+      const targetIndex = index + delta;
+      if (targetIndex < 0 || targetIndex >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next.map((s, idx) => ({ ...s, order: idx + 1 }));
+    });
+  };
+
+  const cancelEditWeave = () => {
+    setEditingWeaveId(null);
+    setWeaveName('');
+    setWeaveDesc('');
+    setSteps([]);
+    setPickSkill('');
+  };
+
+  const loadTemplateForEdit = (tpl: UiWeaveTemplate) => {
+    const ordered = [...tpl.steps].sort((a, b) => a.order - b.order);
+    setEditingWeaveId(tpl.id);
+    setWeaveName(tpl.name);
+    setWeaveDesc(tpl.description ?? '');
+    setSteps(
+      ordered.map((s, idx) => ({
+        ...s,
+        id: s.id || `step-${tpl.id}-${idx + 1}`,
+        order: idx + 1,
+      })),
+    );
+    setPickSkill('');
+    setViewingWeaveId(null);
+  };
+
+  const deleteWeaveTemplate = async (tpl: UiWeaveTemplate) => {
+    if (!app) return;
+    setBusy(true);
+    try {
+      const res = await callSaveOverlay(app, { deleteWeaveId: tpl.id });
+      if (res.ok) {
+        onGraphUpdated(res.graph);
+        if (viewingWeaveId === tpl.id) setViewingWeaveId(null);
+        if (editingWeaveId === tpl.id) cancelEditWeave();
+        onStatusToast(`${t.btnDelete}: ${tpl.name}`);
+      }
+    } catch (err) {
+      onStatusToast(`Delete weave failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveWeaveTemplate = async () => {
     if (!app || !weaveName.trim() || steps.length === 0) return;
     setBusy(true);
     try {
       const now = new Date().toISOString();
+      const existing = editingWeaveId
+        ? savedTemplates.find((tpl) => tpl.id === editingWeaveId) ?? null
+        : null;
       const tpl: UiWeaveTemplate = {
-        id: `weave-${Date.now()}`,
+        id: existing?.id ?? editingWeaveId ?? `weave-${Date.now()}`,
         name: weaveName.trim(),
         description: weaveDesc.trim(),
-        version: '1.0.0',
-        steps: steps.map((s, idx) => ({ ...s, order: idx + 1 })),
-        createdAt: now,
+        version: existing?.version ?? '1.0.0',
+        steps: steps.map((s, idx) => ({
+          id: s.id,
+          skillId: s.skillId,
+          order: idx + 1,
+          parallelGroup: s.parallelGroup?.trim() || undefined,
+          artifactOutput: s.artifactOutput?.trim() || undefined,
+          checkpoint: Boolean(s.checkpoint),
+          instructions: s.instructions?.trim() || undefined,
+        })),
+        createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
-      const res = await callSaveOverlay(app, { upsertWeave: tpl, note: `Saved Weave "${tpl.name}"` });
+      const actionNote = existing ? `Updated Weave "${tpl.name}"` : `Saved Weave "${tpl.name}"`;
+      const res = await callSaveOverlay(app, { upsertWeave: tpl, note: actionNote });
       if (res.ok) {
         onGraphUpdated(res.graph);
-        setWeaveName('');
-        setWeaveDesc('');
-        setSteps([]);
-        onStatusToast(`Saved Weave template "${tpl.name}".`);
+        cancelEditWeave();
+        onStatusToast(actionNote);
       }
     } catch (err) {
       onStatusToast(`Save weave failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -479,154 +561,110 @@ export function StudioModal({
 
         <div className="sw-modal-body">
           {mode === 'weave' ? (
-            <div className="sw-studio-grid">
-              {/* Left: Create new Weave Template */}
-              <div className="sw-section">
-                <h3 className="sw-section-title">{t.composeWeaveTitle}</h3>
-                <input
-                  type="text"
-                  className="sw-input"
-                  placeholder={t.weaveNamePlaceholder}
-                  value={weaveName}
-                  onChange={(e) => setWeaveName(e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="sw-input"
-                  placeholder={t.weaveDescPlaceholder}
-                  value={weaveDesc}
-                  onChange={(e) => setWeaveDesc(e.target.value)}
-                />
+            viewingTemplate ? (
+              (() => {
+                const orderedSteps = [...viewingTemplate.steps].sort((a, b) => a.order - b.order);
+                const artifactCount = orderedSteps.filter((s) => Boolean(s.artifactOutput?.trim())).length;
+                const checkpointCount = orderedSteps.filter((s) => Boolean(s.checkpoint)).length;
+                let missingCount = 0;
+                let vaultedCount = 0;
+                for (const s of orderedSteps) {
+                  const found = nodeById.get(s.skillId);
+                  if (!found || found.role === 'ghost-missing') missingCount += 1;
+                  else if (found.vaulted) vaultedCount += 1;
+                }
+                const updatedShort = viewingTemplate.updatedAt
+                  ? viewingTemplate.updatedAt.slice(0, 16).replace('T', ' ')
+                  : '';
 
-                <div className="sw-action-row">
-                  <select
-                    className="sw-select"
-                    value={pickSkill}
-                    onChange={(e) => setPickSkill(e.target.value)}
-                  >
-                    <option value="">{t.addSkillAnyPack}</option>
-                    {allRealSkills.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.id} [{s.packId}]
-                      </option>
-                    ))}
-                  </select>
-                  <button type="button" className="sw-btn sw-btn--sm" disabled={!pickSkill} onClick={addWeaveStep}>
-                    {t.btnAddStep}
-                  </button>
-                </div>
-
-                {steps.length > 0 && (
-                  <div className="sw-step-list">
-                    {steps.map((st, idx) => (
-                      <div key={st.id} className="sw-step-card">
-                        <div className="sw-param-head">
-                          <strong>
-                            #{idx + 1} /{st.skillId}
-                          </strong>
-                          <button
-                            type="button"
-                            className="sw-btn sw-btn--xs"
-                            onClick={() => setSteps((prev) => prev.filter((x) => x.id !== st.id))}
-                          >
-                            {t.btnRemove}
-                          </button>
-                        </div>
-                        <div className="sw-action-row">
-                          <input
-                            type="text"
-                            className="sw-input"
-                            placeholder={t.artifactPlaceholder}
-                            value={st.artifactOutput ?? ''}
-                            onChange={(e) =>
-                              setSteps((prev) =>
-                                prev.map((x) => (x.id === st.id ? { ...x, artifactOutput: e.target.value } : x)),
-                              )
-                            }
-                          />
-                          <input
-                            type="text"
-                            className="sw-input"
-                            placeholder={t.parallelGroupPlaceholder}
-                            value={st.parallelGroup ?? ''}
-                            onChange={(e) =>
-                              setSteps((prev) =>
-                                prev.map((x) => (x.id === st.id ? { ...x, parallelGroup: e.target.value } : x)),
-                              )
-                            }
-                          />
-                        </div>
-                        <label className="sw-toggle-row">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(st.checkpoint)}
-                            onChange={(e) =>
-                              setSteps((prev) =>
-                                prev.map((x) => (x.id === st.id ? { ...x, checkpoint: e.target.checked } : x)),
-                              )
-                            }
-                          />
-                          <span>{t.humanCheckpointLabel}</span>
-                        </label>
+                return (
+                  <div className="sw-weave-detail-page">
+                    <div className="sw-weave-detail-topbar">
+                      <button
+                        type="button"
+                        className="sw-btn sw-btn--sm"
+                        onClick={() => setViewingWeaveId(null)}
+                      >
+                        {t.btnBackToList}
+                      </button>
+                      <div className="sw-inline-actions">
+                        <button
+                          type="button"
+                          className="sw-btn sw-btn--sm"
+                          disabled={busy}
+                          onClick={() => loadTemplateForEdit(viewingTemplate)}
+                        >
+                          {t.btnLoadEdit}
+                        </button>
+                        <button
+                          type="button"
+                          className="sw-btn sw-btn--sm sw-btn--danger"
+                          disabled={busy}
+                          onClick={() => void deleteWeaveTemplate(viewingTemplate)}
+                        >
+                          {t.btnDelete}
+                        </button>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
 
-                <button
-                  type="button"
-                  className="sw-btn sw-btn--primary"
-                  disabled={busy || !weaveName.trim() || steps.length === 0}
-                  onClick={() => void saveWeaveTemplate()}
-                >
-                  {t.btnSaveWeave} ({steps.length})
-                </button>
-              </div>
-
-              {/* Right: Saved Weave Templates */}
-              <div className="sw-section">
-                <h3 className="sw-section-title">
-                  {t.savedWeavesTitle} ({savedTemplates.length})
-                </h3>
-                <input
-                  type="text"
-                  className="sw-input"
-                  placeholder={t.weaveTaskPlaceholder}
-                  value={weaveTask}
-                  onChange={(e) => setWeaveTask(e.target.value)}
-                />
-                {savedTemplates.length === 0 ? (
-                  <p className="sw-muted">{t.noWeavesSaved}</p>
-                ) : (
-                  <div className="sw-step-list">
-                    {savedTemplates.map((tpl) => (
-                      <div key={tpl.id} className="sw-step-card">
-                        <div className="sw-param-head">
-                          <strong>{tpl.name}</strong>
-                          <button
-                            type="button"
-                            className="sw-btn sw-btn--xs"
-                            disabled={busy}
-                            onClick={async () => {
-                              if (!app) return;
-                              const res = await callSaveOverlay(app, { deleteWeaveId: tpl.id });
-                              if (res.ok) onGraphUpdated(res.graph);
-                              onStatusToast(`${t.btnDelete}: ${tpl.name}`);
-                            }}
-                          >
-                            {t.btnDelete}
-                          </button>
+                    <div className="sw-weave-detail-hero">
+                      <div className="sw-weave-detail-hero-head">
+                        <h3 className="sw-weave-detail-title">{viewingTemplate.name}</h3>
+                        <div className="sw-inline-actions">
+                          <span className="sw-meta-chip">v{viewingTemplate.version}</span>
+                          <code className="sw-meta-chip sw-meta-chip--mono">{viewingTemplate.id}</code>
                         </div>
-                        <code className="sw-asset-path">
-                          {tpl.steps.map((s) => `/${s.skillId}`).join(' → ')}
-                        </code>
-                        <div className="sw-action-row">
+                      </div>
+
+                      <p className="sw-weave-detail-desc">
+                        {viewingTemplate.description?.trim() || t.weaveNoDescription}
+                      </p>
+
+                      <div className="sw-weave-meta-row">
+                        <span className="sw-meta-chip">
+                          {orderedSteps.length} {t.weaveStepsUnit}
+                        </span>
+                        <span className="sw-meta-chip">
+                          {artifactCount} {t.weaveArtifactsUnit}
+                        </span>
+                        <span className="sw-meta-chip">
+                          {checkpointCount} {t.weaveCheckpointsUnit}
+                        </span>
+                        {missingCount > 0 ? (
+                          <span className="sw-meta-chip sw-meta-chip--danger">
+                            {missingCount} {t.weaveMissingSkillsWarn}
+                          </span>
+                        ) : vaultedCount > 0 ? (
+                          <span className="sw-meta-chip sw-meta-chip--warn">
+                            ✓ {t.weaveAllReady} · {vaultedCount} {t.weaveVaultedNote}
+                          </span>
+                        ) : (
+                          <span className="sw-meta-chip sw-meta-chip--success">
+                            ✓ {t.weaveAllReady}
+                          </span>
+                        )}
+                        {updatedShort && (
+                          <span className="sw-weave-updated">
+                            {t.weaveUpdatedLabel}: {updatedShort}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="sw-weave-launch-bar">
+                        <input
+                          type="text"
+                          className="sw-input"
+                          placeholder={t.weaveTaskPlaceholder}
+                          value={weaveTask}
+                          onChange={(e) => setWeaveTask(e.target.value)}
+                        />
+                        <div className="sw-inline-actions">
                           {canSendMessage && (
                             <button
                               type="button"
-                              className="sw-btn sw-btn--primary sw-btn--xs"
+                              className="sw-btn sw-btn--primary sw-btn--sm"
                               disabled={busy}
-                              onClick={() => void launchWeave(tpl, 'current')}
+                              onClick={() => void launchWeave(viewingTemplate, 'current')}
                             >
                               {t.btnRunInChat}
                             </button>
@@ -634,28 +672,362 @@ export function StudioModal({
                           {canSendMessage && (
                             <button
                               type="button"
-                              className="sw-btn sw-btn--xs"
+                              className="sw-btn sw-btn--sm"
                               disabled={busy}
-                              onClick={() => void launchWeave(tpl, 'new')}
+                              onClick={() => void launchWeave(viewingTemplate, 'new')}
                             >
                               {t.btnNewSession}
                             </button>
                           )}
                           <button
                             type="button"
-                            className="sw-btn sw-btn--xs"
+                            className="sw-btn sw-btn--sm"
                             disabled={busy}
-                            onClick={() => void launchWeave(tpl, 'copy')}
+                            onClick={() => void launchWeave(viewingTemplate, 'copy')}
                           >
                             {t.btnCopyPrompt}
                           </button>
                         </div>
                       </div>
-                    ))}
+                    </div>
+
+                    <div className="sw-weave-timeline-section">
+                      <h4 className="sw-section-title">
+                        {t.weaveDetailStepsTitle} ({orderedSteps.length})
+                      </h4>
+                      <div className="sw-weave-timeline">
+                        {orderedSteps.map((st, idx) => {
+                          const skillNode = nodeById.get(st.skillId);
+                          const isMissing = !skillNode || skillNode.role === 'ghost-missing';
+                          const isVaulted = Boolean(skillNode?.vaulted);
+                          const artifactText = st.artifactOutput?.trim();
+                          const parallelText = st.parallelGroup?.trim();
+                          const guidanceText = st.instructions?.trim();
+
+                          return (
+                            <div key={st.id || `${st.skillId}-${idx}`} className="sw-weave-timeline-item">
+                              <div className="sw-weave-timeline-rail">
+                                <span className="sw-weave-step-index">{idx + 1}</span>
+                                {idx < orderedSteps.length - 1 && (
+                                  <span className="sw-weave-timeline-line" aria-hidden="true" />
+                                )}
+                              </div>
+
+                              <div className="sw-weave-detail-step-card">
+                                <div className="sw-weave-step-top">
+                                  <div className="sw-weave-skill-ident">
+                                    <code className="sw-weave-skill-cmd">/{st.skillId}</code>
+                                    {skillNode && !isMissing && (
+                                      <>
+                                        <span className="sw-meta-chip">[{skillNode.packId}]</span>
+                                        <span className="sw-meta-chip">
+                                          {localizedRoleLabel(skillNode.role, locale)}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                  <div className="sw-inline-actions">
+                                    {isMissing ? (
+                                      <span className="sw-meta-chip sw-meta-chip--danger">
+                                        {t.weaveSkillMissing}
+                                      </span>
+                                    ) : isVaulted ? (
+                                      <span className="sw-meta-chip sw-meta-chip--warn">
+                                        {t.vaultTag}
+                                      </span>
+                                    ) : (
+                                      <span className="sw-meta-chip sw-meta-chip--success">
+                                        {t.weaveSkillReady}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {skillNode?.description && (
+                                  <p className="sw-weave-skill-summary">{skillNode.description}</p>
+                                )}
+
+                                <div className="sw-weave-contract-row">
+                                  <span className="sw-weave-contract-label">{t.weaveArtifactLabel}:</span>
+                                  {artifactText ? (
+                                    <span className="sw-artifact-pill">{artifactText}</span>
+                                  ) : (
+                                    <span className="sw-artifact-pill sw-artifact-pill--empty">
+                                      {t.weaveNoArtifact}
+                                    </span>
+                                  )}
+                                  {st.checkpoint && (
+                                    <span className="sw-checkpoint-pill">
+                                      ⏸ {t.weaveCheckpointBadge}
+                                    </span>
+                                  )}
+                                  {parallelText && (
+                                    <span className="sw-parallel-pill">
+                                      ∥ {t.weaveParallelBadge}: {parallelText}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {guidanceText && (
+                                  <div className="sw-step-guidance">
+                                    <span className="sw-step-guidance-label">{t.weaveGuidanceLabel}</span>
+                                    <p className="sw-step-guidance-body">{guidanceText}</p>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                )}
+                );
+              })()
+            ) : (
+              <div className="sw-studio-grid">
+                {/* Left: Create or Edit Weave Template */}
+                <div className="sw-section">
+                  <h3 className="sw-section-title">{t.composeWeaveTitle}</h3>
+                  {editingWeaveId && (
+                    <div className="sw-editing-banner">
+                      <span>
+                        {t.editingWeaveBanner}{' '}
+                        <strong>{editingTemplate?.name ?? weaveName}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="sw-btn sw-btn--xs"
+                        onClick={cancelEditWeave}
+                      >
+                        {t.btnCancelEdit}
+                      </button>
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    className="sw-input"
+                    placeholder={t.weaveNamePlaceholder}
+                    value={weaveName}
+                    onChange={(e) => setWeaveName(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    className="sw-input"
+                    placeholder={t.weaveDescPlaceholder}
+                    value={weaveDesc}
+                    onChange={(e) => setWeaveDesc(e.target.value)}
+                  />
+
+                  <div className="sw-action-row">
+                    <select
+                      className="sw-select"
+                      value={pickSkill}
+                      onChange={(e) => setPickSkill(e.target.value)}
+                    >
+                      <option value="">{t.addSkillAnyPack}</option>
+                      {allRealSkills.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.id} [{s.packId}]
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" className="sw-btn sw-btn--sm" disabled={!pickSkill} onClick={addWeaveStep}>
+                      {t.btnAddStep}
+                    </button>
+                  </div>
+
+                  {steps.length > 0 && (
+                    <div className="sw-step-list">
+                      {steps.map((st, idx) => (
+                        <div key={st.id} className="sw-step-card">
+                          <div className="sw-param-head">
+                            <strong>
+                              #{idx + 1} /{st.skillId}
+                            </strong>
+                            <div className="sw-inline-actions">
+                              <button
+                                type="button"
+                                className="sw-btn sw-btn--xs"
+                                disabled={idx === 0}
+                                title="Move Up"
+                                onClick={() => moveWeaveStep(idx, -1)}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                className="sw-btn sw-btn--xs"
+                                disabled={idx === steps.length - 1}
+                                title="Move Down"
+                                onClick={() => moveWeaveStep(idx, 1)}
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                className="sw-btn sw-btn--xs"
+                                onClick={() => setSteps((prev) => prev.filter((x) => x.id !== st.id))}
+                              >
+                                {t.btnRemove}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="sw-action-row">
+                            <input
+                              type="text"
+                              className="sw-input"
+                              placeholder={t.artifactPlaceholder}
+                              value={st.artifactOutput ?? ''}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((x) => (x.id === st.id ? { ...x, artifactOutput: e.target.value } : x)),
+                                )
+                              }
+                            />
+                            <input
+                              type="text"
+                              className="sw-input"
+                              placeholder={t.parallelGroupPlaceholder}
+                              value={st.parallelGroup ?? ''}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((x) => (x.id === st.id ? { ...x, parallelGroup: e.target.value } : x)),
+                                )
+                              }
+                            />
+                          </div>
+                          <textarea
+                            rows={2}
+                            className="sw-textarea sw-textarea--sm"
+                            placeholder={t.instructionsPlaceholder}
+                            value={st.instructions ?? ''}
+                            onChange={(e) =>
+                              setSteps((prev) =>
+                                prev.map((x) => (x.id === st.id ? { ...x, instructions: e.target.value } : x)),
+                              )
+                            }
+                          />
+                          <label className="sw-toggle-row">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(st.checkpoint)}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((x) => (x.id === st.id ? { ...x, checkpoint: e.target.checked } : x)),
+                                )
+                              }
+                            />
+                            <span>{t.humanCheckpointLabel}</span>
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="sw-action-row">
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn--primary"
+                      disabled={busy || !weaveName.trim() || steps.length === 0}
+                      onClick={() => void saveWeaveTemplate()}
+                    >
+                      {editingWeaveId ? t.btnUpdateWeave : t.btnSaveWeave} ({steps.length})
+                    </button>
+                    {editingWeaveId && (
+                      <button
+                        type="button"
+                        className="sw-btn"
+                        disabled={busy}
+                        onClick={cancelEditWeave}
+                      >
+                        {t.btnCancelEdit}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Saved Weave Templates */}
+                <div className="sw-section">
+                  <h3 className="sw-section-title">
+                    {t.savedWeavesTitle} ({savedTemplates.length})
+                  </h3>
+                  <input
+                    type="text"
+                    className="sw-input"
+                    placeholder={t.weaveTaskPlaceholder}
+                    value={weaveTask}
+                    onChange={(e) => setWeaveTask(e.target.value)}
+                  />
+                  {savedTemplates.length === 0 ? (
+                    <p className="sw-muted">{t.noWeavesSaved}</p>
+                  ) : (
+                    <div className="sw-step-list">
+                      {savedTemplates.map((tpl) => {
+                        const ordered = [...tpl.steps].sort((a, b) => a.order - b.order);
+                        return (
+                          <div key={tpl.id} className="sw-step-card">
+                            <div className="sw-param-head">
+                              <strong>{tpl.name}</strong>
+                              <div className="sw-inline-actions">
+                                <button
+                                  type="button"
+                                  className="sw-btn sw-btn--xs"
+                                  disabled={busy}
+                                  onClick={() => setViewingWeaveId(tpl.id)}
+                                >
+                                  {t.btnDetails}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="sw-btn sw-btn--xs"
+                                  disabled={busy}
+                                  onClick={() => void deleteWeaveTemplate(tpl)}
+                                >
+                                  {t.btnDelete}
+                                </button>
+                              </div>
+                            </div>
+                            <code className="sw-asset-path">
+                              {ordered.map((s) => `/${s.skillId}`).join(' → ')}
+                            </code>
+                            <div className="sw-action-row">
+                              {canSendMessage && (
+                                <button
+                                  type="button"
+                                  className="sw-btn sw-btn--primary sw-btn--xs"
+                                  disabled={busy}
+                                  onClick={() => void launchWeave(tpl, 'current')}
+                                >
+                                  {t.btnRunInChat}
+                                </button>
+                              )}
+                              {canSendMessage && (
+                                <button
+                                  type="button"
+                                  className="sw-btn sw-btn--xs"
+                                  disabled={busy}
+                                  onClick={() => void launchWeave(tpl, 'new')}
+                                >
+                                  {t.btnNewSession}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="sw-btn sw-btn--xs"
+                                disabled={busy}
+                                onClick={() => void launchWeave(tpl, 'copy')}
+                              >
+                                {t.btnCopyPrompt}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            )
           ) : (
             <div className="sw-inspector-body">
               <div className="sw-tab-bar">

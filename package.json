@@ -1,6 +1,6 @@
 {
   "name": "skill-weave",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "Antigravity multi-level Skill graph management, dependency diagnostics, and Pipeline visual orchestrator",

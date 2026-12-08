@@ -3,7 +3,7 @@
   <h1>SkillWeave</h1>
   <p><strong>Antigravity 原生多级 Skill 图谱管理与可视化编排插件</strong></p>
   <p>多源增量扫描、四层有类型依赖图谱、5 维静态健康体检、Weave 跨包编排、参数化启动与断点续跑、上下文瘦身、中英双语工作台、独立 CLI</p>
-  <p>v0.2.1 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p>v0.2.2 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><strong>简体中文</strong> | <a href="README_EN.md">English</a></p>
   <p>
     <a href="#日常开发怎么用起来5-个真实场景">日常怎么用</a> |
@@ -33,9 +33,9 @@
    - **以前**：`.agents/skills/` 里躺着 100 多个纯英文 `SKILL.md`，想把论文做成学术海报或写个暗黑模式管理后台，根本记不住该敲哪个 `/xxx`，还容易误调已弃用的旧版（如 `/paper-poster`）。
    - **现在怎么用**：直接在对话里说大白话——*“用 SkillWeave 找一下帮我做学术会议海报的技能”*。Agent 自动调用 `search_skill_graph`（中英双语 BM25 + 可选 BGE-M3），秒级定位 `/paper-poster-html`，同时顺带警告 `/paper-poster` 已弃用，避免乱读一堆无关文件。
 
-2. **场景 2：把不同套件里的零散 Skill 串成自己的专属 SOP（跨包编排）**
+2. **场景 2：把不同套件里的零散 Skill 串成自己的专属 SOP（跨包编排与详情检视）**
    - **以前**：你的 `brand`、`ui-ux-pro-max`、`design-system`、`ui-styling`、`impeccable` 散落在不同包里，每次做网页前端都要自己手动分步催 Agent 先定规范、再写组件、最后验收。
-   - **现在怎么用**：打开工作台右上角 **编织（Weave）**，把这几个技能串成一套可复用的模板（比如**「网页前端完整工作流」**），填好每步的交接产物（`MASTER.md` → `tokens.css` → `src/`）与人工检查点（Checkpoint）。以后接新需求，填入一句目标、点 **当前对话运行**，Agent 就会按阶段自动推进且每步只加载当前那 1 个 Skill。
+   - **现在怎么用**：打开工作台右上角 **编织（Weave）**（支持 `80%` 主界面比例自适应缩放），把这几个技能串成一套可复用的模板（比如**「网页前端完整工作流」**），填好每步的交接产物（`MASTER.md` → `tokens.css` → `src/`）、人工检查点（Checkpoint）与多行**步骤执行指引**。保存后可随时点击每个工作流删除按钮旁的 **详情** 进入**全宽二级详情页**，一眼核对全部步骤的调用 Skill、实时就绪/隔离/缺失状态、预期产物与执行指引，也可点击 **载入编辑** 原位微调顺序或内容；接新需求时只需填一句目标、点 **当前对话运行**，Agent 就会按阶段自动推进且每步只加载当前那 1 个 Skill。
 
 3. **场景 3：Skill 装太多拖慢响应还烧 Token？一键隔离瘦身，用时再秒拉**
    - **以前**：装了 ARIS（80 个）+ ClaudeKit + 个人工具共 114 个 Skill，每轮开聊先把近 `9,500 Token` 的平铺技能列表塞进上下文，既费额度又拉低路由准确率。
@@ -55,7 +55,7 @@
 | :--- | :--- |
 | 不记得技能名，想找最匹配的工具 | *“用 SkillWeave 找一下帮我做暗黑模式管理后台的技能”* |
 | 可视化看清某个大套件的调用层级 | 点击左侧栏 **SkillWeave** → 左侧技能树展开对应 Pack 浏览 DAG |
-| 固化自己的跨包开发/科研流水线 | 工作台右上角 **编织（Weave）** → 添加步骤与检查点 → **当前对话运行** |
+| 固化或回看自己的跨包开发/科研流水线 | 工作台右上角 **编织（Weave）** → 编排步骤与指引 / 点 **详情** 看全步产物链路或 **载入编辑** → **当前对话运行** |
 | 给首轮上下文大瘦身（省 80%+ Token） | 工作台右上角 **瘦身库（Vault）** → **物理 Vault 硬隔离**（随时可一键还原） |
 | 接着昨天的长任务继续往下跑 | *“用 SkillWeave 解析 `paper-writing` 并检查当前目录产物看从哪步续跑”* |
 | 排查新装 Skill 包有没有缺依赖 | 打开工作台 → 左上角点 **告警** 筛选，右侧直接看逐条诊断 |
@@ -80,17 +80,31 @@
     </td>
   </tr>
   <tr>
-    <th>Weave 编排工作室：跨套件自由组装工作流</th>
-    <th>Vault 瘦身库：一键压缩首轮 Prompt Token</th>
+    <th>Weave 编排工作室：跨套件编织、载入编辑与步骤指引</th>
+    <th>Vault 瘦身库：双模式隔离压缩首轮 Prompt Token</th>
   </tr>
   <tr>
     <td>
-      <img src="docs/images/card-weave-studio.png" alt="Weave 跨套件自定义 DAG 模板编排工作台" width="100%" />
-      <p>将不同 Skill 包里的独立技能（如 <code>brand</code> → <code>ui-ux-pro-max</code> → <code>design-system</code> → <code>ui-styling</code> → <code>impeccable</code>）编织为可复用模板，支持标注产物交接契约、并行组与人工确认检查点，填完需求一键开跑。</p>
+      <img src="docs/images/card-weave-studio.png" alt="Weave 跨套件自定义 DAG 模板编排工作台（支持载入编辑、步骤排序、执行指引与详情入口）" width="100%" />
+      <p>弹窗默认以 <strong>80% 主界面比例</strong> 随窗口等效缩放。左侧支持新建或<strong>载入编辑</strong>已有模板，逐步骤调整顺序（<code>↑</code>/<code>↓</code>）、填写预期产物、并行组、人工检查点与多行<strong>执行指引</strong>；右侧每个已保存模板均在「删除」旁提供 <strong>详情</strong> 入口，支持一键运行或复制启动指令。</p>
     </td>
     <td>
-      <img src="docs/images/card-vault-slim.png" alt="Vault 上下文瘦身预览与 Token 节省统计" width="100%" />
-      <p>针对大型 Skill 套件（如 ARIS 80 个 Skill），直观预览分层暴露方案（仅暴露顶层入口管线/路由，本例节省 <strong>82.5%</strong> 首轮 Token），支持带 <code>.bak</code> 自动备份的无损切换与 AERS 根路由包导出。</p>
+      <img src="docs/images/card-vault-slim.png" alt="Vault 双模式上下文瘦身预览与 AERS 根路由导出" width="100%" />
+      <p>针对大型 Skill 套件（如 ARIS 80 个 Skill），直观预览分层暴露方案（本例节省 <strong>82.5%</strong> 首轮 Token），提供<strong>物理 Vault 硬隔离</strong>（跨 Antigravity / Claude Code / Codex / Cursor 真生效）与工作区 <code>skills.json</code> 软过滤双模式，并支持一键无损还原与 AERS 根路由包导出。</p>
+    </td>
+  </tr>
+  <tr>
+    <th>Weave 工作流全宽详情页：完整步骤、状态与产物交接</th>
+    <th>对话右侧辅助面板（aux_pane）与单体 Skill 内部资产下钻</th>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/images/card-weave-detail-full.png" alt="Weave 工作流全宽二级详情页完整长截图：展示网页前端完整工作流 5 步调用 Skill、实时状态、预期产物、检查点与执行指引" width="100%" />
+      <p>点击已保存工作流的 <strong>详情</strong> 按钮展开全宽二级详情页：顶部汇总描述、版本号、步数/产物/检查点统计、<strong>实时 Skill 健康度</strong>（已就绪 / <code>VAULT</code> / 缺失）与快捷启动栏；下方编号时间线完整呈现每步调用的 <code>/skillId</code>、高亮<strong>预期产物</strong>、<code>⏸ 人工检查点</code> 与多行<strong>执行指引</strong>，支持一键 <strong>载入编辑</strong>。</p>
+    </td>
+    <td>
+      <img src="docs/images/card-aux-pane-detail.png" alt="对话右侧辅助面板窄屏自适应布局与 ui-ux-pro-max 单体内部结构资产下钻" width="100%" />
+      <p>在对话右侧 <code>+</code> 辅助面板中自动切换为紧凑三栏分 Tab 视图（<code>技能树 / 图谱 / 详情与运行</code>），边聊边查不挤占主对话区；面对含大量内置脚本与数据集的单体 Skill（如 <code>ui-ux-pro-max</code>），可在「内部结构」中直览 22 项内部路由与 <code>scripts/</code>、<code>data/</code> 资产并一键打开源码。</p>
     </td>
   </tr>
   <tr>
@@ -132,7 +146,7 @@
   - **左栏多级技能树**：自动聚包（ARIS / ClaudeKit / Builtin / Plugin / Standalone）、L0→L1→L2 嵌套展开、Token 徽标与「全部 / 管线 / 工作区 / 告警」快捷筛选。
   - **中栏自适应画布与列表**：基于 Dagre 的交互式 SVG 有向图（缩放、拖拽、一键居中适配、高频公共工具自动折叠防毛线球、悬停高亮完整上下游链路）+ 结构化列表双视图。
   - **右栏详情、运行台与编辑器**：支持源码一键打开、单体内部资产下钻、动态参数表单与预设保存、**子图局部断点续跑**（探测磁盘已有产物，跳过上游已完成阶段只重跑受影响下游）以及无侵入覆写编辑。
-- **Weave 跨包编排工作室**：突破单个套件边界，把任意已安装 Skill 串联为自定义多阶段 DAG 模板，配置每步的指导语、产物契约、并行组与人工检查点（Checkpoint），保存后随时一键运行。
+- **Weave 跨包编排工作室与全宽工作流详情页**：突破单个套件边界，在 **80% 主界面比例自适应缩放** 的宽敞工作台中把任意已安装 Skill 串联为自定义多阶段 DAG 模板，支持步骤排序（`↑`/`↓`）、每步**执行指引（`instructions`）**、产物契约（`artifactOutput`）、并行组与人工检查点（`checkpoint`）。每个已保存模板均支持一键进入**全宽二级详情页**查看完整步骤时间线、实时依赖状态与预期产物，并支持**载入编辑**原位更新或直接一键启动。
 - **Vault 上下文瘦身与生态互通**：支持预览并应用工作区 `skills.json` 分层暴露（通常减少 70%–85% 首轮 Prompt Token，自动 `.bak` 备份与一键恢复）、导出 AERS 风格根路由包、导入导出 `skill-pack.json` 分享团队编排，以及为散落 Standalone Skill 生成 AI 语义聚类提示词。
 - **原生中英双语切换**：工作台顶栏提供实时 `中 / EN` 切换按钮，覆盖导航、图例、体检告警、编排弹窗与瘦身库全部文案。
 
@@ -146,7 +160,7 @@
 
 直接将下面这段提示词发给 Antigravity（或其他可执行本地命令的编码 Agent）：
 
-> 请帮我克隆并安装 SkillWeave 插件（`https://github.com/lyx0902/skill-weave` ）。先阅读 `README.md`，依次执行 `npm install`、`npm run build`、`npm run install:plugin`，最后运行 `node scripts/reload-mcp.mjs --verify` 热重载并确认 11 个 MCP 工具状态为 `MCP_SERVER_STATUS_READY`。不要改动我原有的任何 `SKILL.md` 文件。
+> 请帮我克隆并安装 SkillWeave 插件（`https://github.com/lyx0902/skill-weave` ）。先阅读 `README.md`，依次执行 `npm install`、`npm run build`、`npm run install:plugin`，最后运行 `node scripts/reload-mcp.mjs --verify` 热重载并确认 14 个 MCP 工具状态为 `MCP_SERVER_STATUS_READY`。不要改动我原有的任何 `SKILL.md` 文件。
 
 ### 方式二：命令行手动构建与安装
 
@@ -167,7 +181,7 @@ npm run install:plugin
 
 ### 方式三：下载 Release 免构建 ZIP 包（无需 `npm install`）
 
-如果你拿到的是打包好的 `skill-weave-v0.2.1.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
+如果你拿到的是打包好的 `skill-weave-v0.2.2.zip`（开发者可运行 `npm run package:release` 一键生成），解压后无需编译，直接运行对应安装脚本（或将解压出的 `skill-weave/` 文件夹直接复制到 `~/.gemini/config/plugins/skill-weave/`），然后重启 Antigravity 即可：
 
 ```powershell
 # Windows (PowerShell)
@@ -367,5 +381,6 @@ node scripts/eval-paired.mjs   # 上下文瘦身与路由精准度配对评测�
 
 - **开源协议**：MIT License
 - **架构设计**：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **演进规划与改进记录**：[docs/IMPROVE.md](docs/IMPROVE.md)
 - **里程碑与路线图**：[docs/PLAN.md](docs/PLAN.md)
 - **相关调研参考**：[docs/skill-graph-references.md](docs/skill-graph-references.md)

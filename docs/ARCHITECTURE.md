@@ -144,7 +144,7 @@ flowchart TD
 
 提供三种结构化 Prompt 编译模式，均输出精确的本地 `SKILL.md` 路径与渐进式加载约束（要求 Agent 只读当前激活阶段的 `SKILL.md`）：
 1. **单 Skill / Pipeline 参数化编译（`buildPipelineInvocation`）**：执行参数必填、枚举、数值上下界与布尔类型校验；支持指定起始阶段 `startStageId`，自动汇总前置阶段应已产出的 `upstreamArtifacts`，并可开启 **Stage-Gated（阶段门控）** 模式。
-2. **Weave 跨包模板编译（`buildWeaveInvocation`）**：将跨套件编排的 `WeaveTemplate` 按 `order` 展开为多步执行剧本，附带每步的精确文件路径、指导语（`instructions`）、并行分组标记（`parallelGroup`）、产物交接契约（`artifactOutput`）与人工检查点（`checkpoint`）。
+2. **Weave 跨包模板编译与检视（`command-builder.ts` + `WeaveEditor.tsx`）**：将跨套件编排的 `WeaveTemplate` 按 `order` 展开为多步执行剧本，附带每步的精确文件路径、指导语（`instructions`）、并行分组标记（`parallelGroup`）、产物交接契约（`artifactOutput`）与人工检查点（`checkpoint`）。前端支持按需切换至**全宽二级详情页**，结合实时 `graph.nodes` 核验每步 Skill 的套件归属、角色与健康态（`已就绪` / `VAULT 已隔离` / `缺失`），清晰展示全链路产物交接与执行指引，并支持一键**载入编辑**原位更新已有模板（保留原 `id`/`version`/`createdAt`）。
 3. **子图局部断点续跑编译（`buildSubgraphResumeInvocation`）**：结合磁盘运行态生成仅覆盖受影响下游子图的恢复指令。
 
 ### 4.3 运行态探测与 GraSP 子图局部续跑（`state-reader.ts`）
@@ -218,7 +218,7 @@ sequenceDiagram
 | **`GraphCanvas.tsx`** | 基于 Dagre 的分层 SVG 交互画布：滚轮缩放、拖拽平移、一键居中适配、高频 `shared-utility` 默认折叠防毛线球、节点形态区分（管线/路由/原子/红色虚线幽灵缺失节点）、运行态状态灯与悬停高亮完整祖先/后代路径 |
 | **`Inspector.tsx`** | 右侧详情与结构下钻面板：展示元数据、Token 拆解、健康告警逐条列表、阶段与产物契约、单体 Skill 内部 `references/`/`scripts/` 资产点击直达 |
 | **`PipelineRunner.tsx`** | 动态参数表单与实时校验、起始阶段选择、Run Presets 预设存取、GraSP 子图局部续跑入口与多通道一键启动 |
-| **`WeaveEditor.tsx`** | 包含右栏 **Overlay 覆写编辑器**（套件移动、Propose-then-Commit 类型化加边、撤销/重置）与两个独立滚动弹窗：**Weave 编排工作室**（跨包多步模板 CRUD 与启动）和 **Vault 生态工具**（上下文瘦身预览/应用/还原、AERS 路由导出、Manifest 导入导出、AI 语义聚类） |
+| **`WeaveEditor.tsx`** | 包含右栏 **Overlay 覆写编辑器**（套件移动、Propose-then-Commit 类型化加边、Agent 边提案审批队列、撤销/重置）与两个支持 **`80vw × 80vh` 随窗口等比缩放** 的独立滚动弹窗：**Weave 编排工作室**（跨包多步模板编排、步骤 `↑`/`↓` 排序与 `instructions` 编辑、**全宽二级工作流详情页**、载入编辑原位更新与一键启动）和 **Vault 生态工具**（物理 Vault 硬隔离 / 工作区 `skills.json` 软过滤双模式预览应用与一键还原、AERS 路由导出、Manifest 导入导出、AI 语义聚类） |
 | **`lib/host-bridge.ts`** | 封装所有 `app_*` MCP 工具调用与宿主动作桥接（发消息、开链接、复制剪贴板） |
 | **`lib/i18n.tsx`** | 集中式简体中文 / English 双语词典与 React Context，支持顶栏一键瞬时切换 |
 

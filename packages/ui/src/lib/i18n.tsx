@@ -173,14 +173,37 @@ export interface I18nMessages {
   btnAddStep: string;
   artifactPlaceholder: string;
   parallelGroupPlaceholder: string;
+  instructionsPlaceholder: string;
   humanCheckpointLabel: string;
   btnSaveWeave: string;
+  btnUpdateWeave: string;
+  btnCancelEdit: string;
+  editingWeaveBanner: string;
   savedWeavesTitle: string;
   weaveTaskPlaceholder: string;
   noWeavesSaved: string;
+  btnDetails: string;
+  btnBackToList: string;
+  btnLoadEdit: string;
   btnDelete: string;
   btnRunInChat: string;
   btnNewSession: string;
+  weaveDetailStepsTitle: string;
+  weaveArtifactLabel: string;
+  weaveNoArtifact: string;
+  weaveGuidanceLabel: string;
+  weaveCheckpointBadge: string;
+  weaveParallelBadge: string;
+  weaveStepsUnit: string;
+  weaveArtifactsUnit: string;
+  weaveCheckpointsUnit: string;
+  weaveAllReady: string;
+  weaveMissingSkillsWarn: string;
+  weaveVaultedNote: string;
+  weaveSkillReady: string;
+  weaveSkillMissing: string;
+  weaveNoDescription: string;
+  weaveUpdatedLabel: string;
 
   vaultTabSlim: string;
   vaultTabManifest: string;
@@ -382,14 +405,37 @@ const EN_MESSAGES: I18nMessages = {
   btnAddStep: '+ Step',
   artifactPlaceholder: 'Output artifact (e.g. REPORT.md)',
   parallelGroupPlaceholder: 'Parallel group (optional)',
+  instructionsPlaceholder: 'Step guidance / instructions (optional)…',
   humanCheckpointLabel: 'Pause for human checkpoint after this step',
   btnSaveWeave: 'Save Weave Template',
+  btnUpdateWeave: 'Update Weave Template',
+  btnCancelEdit: 'Cancel Edit',
+  editingWeaveBanner: 'Editing template:',
   savedWeavesTitle: 'Saved Weave Templates',
   weaveTaskPlaceholder: 'Optional task input for launch…',
   noWeavesSaved: 'No custom Weave templates saved yet.',
+  btnDetails: 'Details',
+  btnBackToList: '← Back to Templates',
+  btnLoadEdit: 'Edit',
   btnDelete: 'Delete',
   btnRunInChat: 'Run in Chat',
   btnNewSession: 'New Session',
+  weaveDetailStepsTitle: 'Workflow Steps & Artifact Handoffs',
+  weaveArtifactLabel: 'Output Artifact',
+  weaveNoArtifact: 'No artifact specified',
+  weaveGuidanceLabel: 'Guidance',
+  weaveCheckpointBadge: 'Human Checkpoint',
+  weaveParallelBadge: 'Parallel',
+  weaveStepsUnit: 'steps',
+  weaveArtifactsUnit: 'artifacts',
+  weaveCheckpointsUnit: 'checkpoints',
+  weaveAllReady: 'All skills ready',
+  weaveMissingSkillsWarn: 'missing',
+  weaveVaultedNote: 'vaulted',
+  weaveSkillReady: 'Ready',
+  weaveSkillMissing: 'Missing',
+  weaveNoDescription: 'No description provided.',
+  weaveUpdatedLabel: 'Updated',
 
   vaultTabSlim: 'Context Slimmer (Vault)',
   vaultTabManifest: 'Manifest (skill-pack.json)',
@@ -591,14 +637,37 @@ const ZH_MESSAGES: I18nMessages = {
   btnAddStep: '+ 加入步骤',
   artifactPlaceholder: '预期输出产物（如 REPORT.md）',
   parallelGroupPlaceholder: '并行分组名（可选）',
+  instructionsPlaceholder: '步骤执行指引（可选）…',
   humanCheckpointLabel: '此步骤完成后暂停等待人工检查点',
   btnSaveWeave: '保存 Weave 模板',
+  btnUpdateWeave: '更新 Weave 模板',
+  btnCancelEdit: '取消编辑',
+  editingWeaveBanner: '正在编辑模板：',
   savedWeavesTitle: '已保存的 Weave 模板',
   weaveTaskPlaceholder: '运行时附带的任务说明（可选）…',
   noWeavesSaved: '尚未保存自定义 Weave 模板。',
+  btnDetails: '详情',
+  btnBackToList: '← 返回模板列表',
+  btnLoadEdit: '载入编辑',
   btnDelete: '删除',
   btnRunInChat: '当前对话运行',
   btnNewSession: '新后台会话',
+  weaveDetailStepsTitle: '工作流步骤与产物交接',
+  weaveArtifactLabel: '预期产物',
+  weaveNoArtifact: '未指定产物',
+  weaveGuidanceLabel: '执行指引',
+  weaveCheckpointBadge: '人工检查点',
+  weaveParallelBadge: '并行组',
+  weaveStepsUnit: '步',
+  weaveArtifactsUnit: '个产物',
+  weaveCheckpointsUnit: '个检查点',
+  weaveAllReady: '全部 Skill 就绪',
+  weaveMissingSkillsWarn: '个缺失',
+  weaveVaultedNote: '个已隔离',
+  weaveSkillReady: '已就绪',
+  weaveSkillMissing: '缺失',
+  weaveNoDescription: '暂无工作流描述。',
+  weaveUpdatedLabel: '更新于',
 
   vaultTabSlim: '上下文瘦身（Vault）',
   vaultTabManifest: '清单导入导出（skill-pack.json）',

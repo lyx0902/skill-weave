@@ -3,7 +3,7 @@
   <h1>SkillWeave</h1>
   <p><strong>Native Multi-Level Skill Graph Manager &amp; Visual Pipeline Orchestrator for Antigravity</strong></p>
   <p>Multi-source incremental scanning, 4-layer typed dependency graphs, 5-dimension static health diagnostics, cross-pack Weave templates, parameterized runner &amp; subgraph resume, context slimming, bilingual UI, standalone CLI</p>
-  <p>v0.2.1 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
+  <p>v0.2.2 | MIT License | Antigravity MCP App | Node.js &gt;= 20 | Windows / macOS / Linux</p>
   <p><a href="README.md">简体中文</a> | <strong>English</strong></p>
   <p>
     <a href="#how-to-use-it-day-to-day-5-real-workflows">Daily Workflows</a> |
@@ -33,9 +33,9 @@ You don't need to change how you code or write papers — just reach for SkillWe
    - **Before**: Your `.agents/skills/` holds 100+ skills with cryptic names; you forget which `/xxx` to invoke or accidentally run a deprecated skill like `/paper-poster`.
    - **With SkillWeave**: Simply ask in chat — *"Use SkillWeave to find the right skill for turning my paper into a conference poster"*. Your agent calls `search_skill_graph` (bilingual BM25 + optional BGE-M3), immediately finds `/paper-poster-html`, warns that `/paper-poster` is deprecated, and loads only that 1 file.
 
-2. **Workflow 2: Stitch skills from different packs into your own repeatable SOP (Weave Studio)**
+2. **Workflow 2: Stitch skills from different packs into your own repeatable SOP & inspect full step contracts (Weave Studio)**
    - **Before**: Your favorite frontend skills (`brand`, `ui-ux-pro-max`, `design-system`, `ui-styling`, `impeccable`) live in separate packs, so you manually nudge the agent step by step on every project.
-   - **With SkillWeave**: Open **Weave** in the top bar, chain them into a reusable template with handoff artifacts (`MASTER.md` → `tokens.css` → `src/`) and human checkpoints. Next time you start a project, type a one-line goal and click **Run in Chat** — the agent executes stage-by-stage while loading only 1 active skill per stage.
+   - **With SkillWeave**: Open **Weave** in the top bar (scaled cleanly to **80% of the viewport**), chain them into a reusable template with handoff artifacts (`MASTER.md` → `tokens.css` → `src/`), human checkpoints, and multi-line **step instructions**. Click **Details** beside any saved workflow's Delete button to open a **full-width secondary detail view** showing every step's invoked `/skillId`, live readiness (`Ready` / `VAULT` / `Missing`), expected output artifact, and guidance — or click **Edit** to load it back into the composer for in-place updates. Next time you start a project, type a one-line goal and click **Run in Chat** so the agent executes stage-by-stage while loading only 1 active skill per stage.
 
 3. **Workflow 3: Stop burning first-turn tokens on 100+ skills — isolate to Vault, pull on demand**
    - **Before**: Having 114 installed skills injects `~9,500 tokens` of flat skill descriptions on every turn, slowing down responses and hurting routing accuracy.
@@ -55,7 +55,7 @@ You don't need to change how you code or write papers — just reach for SkillWe
 | :--- | :--- |
 | Find the best skill without remembering its name | *"Use SkillWeave to find a skill for building a dark-mode accessible dashboard"* |
 | See how a big skill pack's stages connect | Open **SkillWeave** from left sidebar → click any Pack in the skill tree |
-| Save my own cross-pack multi-step workflow | Top bar **Weave** → add steps & checkpoints → **Run in Chat** |
+| Save, inspect, or edit my own cross-pack workflow | Top bar **Weave** → compose steps & guidance / click **Details** to inspect artifacts or **Edit** in place → **Run in Chat** |
 | Cut first-turn prompt token bloat (-80%+) | Top bar **Vault** → **Hard Vault Isolate** (1-click lossless restore anytime) |
 | Pick up yesterday's multi-stage pipeline | *"Use SkillWeave to resolve `paper-writing` and check workspace artifacts"* |
 | Check a newly installed skill pack for broken links | Left sidebar → **Alerts** filter → inspect red ghost nodes & missing scripts |
@@ -80,17 +80,31 @@ You don't need to change how you code or write papers — just reach for SkillWe
     </td>
   </tr>
   <tr>
-    <th>Weave Studio: Cross-Pack Workflow Composer</th>
-    <th>Vault: Lossless Context Slimming &amp; Token Budget</th>
+    <th>Weave Studio: Cross-Pack Composer, In-Place Edit &amp; Step Guidance</th>
+    <th>Vault: Dual-Mode Context Slimming &amp; AERS Root Router Export</th>
   </tr>
   <tr>
     <td>
-      <img src="docs/images/card-weave-studio.png" alt="Weave Studio cross-pack custom DAG template composer" width="100%" />
-      <p>Compose independent skills from different packs (such as <code>brand</code> → <code>ui-ux-pro-max</code> → <code>design-system</code> → <code>ui-styling</code> → <code>impeccable</code>) into reusable DAG templates with artifact handoff contracts, parallel groups, and human checkpoints.</p>
+      <img src="docs/images/card-weave-studio.png" alt="Weave Studio cross-pack custom DAG template composer with edit mode, step reorder, instructions, and Details button" width="100%" />
+      <p>Scales smoothly to <strong>80% of the main viewport</strong>. Compose new templates or click <strong>Edit</strong> to update existing ones in place with step reordering (<code>↑</code>/<code>↓</code>), expected artifacts, parallel groups, human checkpoints, and multi-line <strong>step guidance</strong>. Every saved template on the right exposes a <strong>Details</strong> button beside Delete.</p>
     </td>
     <td>
-      <img src="docs/images/card-vault-slim.png" alt="Vault context slimming preview showing 82.5% token savings" width="100%" />
-      <p>Preview tiered exposure for large skill packs (e.g., exposing only top-level entry pipelines in ARIS saves <strong>82.5%</strong> first-turn prompt tokens), apply safely with automatic <code>.bak</code> backup/restore, or export AERS-style Root Router bundles.</p>
+      <img src="docs/images/card-vault-slim.png" alt="Vault dual-mode context slimming preview showing 82.5% token savings and AERS router export" width="100%" />
+      <p>Preview tiered exposure for large skill packs (saving <strong>82.5%</strong> first-turn prompt tokens on ARIS), apply either <strong>Hard Vault Isolation</strong> (effective across Antigravity, Claude Code, Codex, and Cursor) or workspace <code>skills.json</code> soft filtering with 1-click lossless restore, and export AERS-style Root Router bundles.</p>
+    </td>
+  </tr>
+  <tr>
+    <th>Weave Full-Width Detail View: Complete Steps &amp; Artifact Handoffs</th>
+    <th>Adaptive Side Pane (aux_pane) &amp; Monolithic Asset Drill-Down</th>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/images/card-weave-detail-full.png" alt="Full-length capture of Weave full-width secondary detail view showing all 5 steps of web-frontend-full with skills, live status, output artifacts, checkpoints, and step instructions" width="100%" />
+      <p>Click <strong>Details</strong> on any saved workflow to open its full-width detail page: the summary header shows description, version, live skill health (<code>Ready</code> / <code>VAULT</code> / <code>Missing</code>), and a direct launch bar, while the vertical timeline lists every step's <code>/skillId</code>, highlighted <strong>Output Artifact</strong>, <code>⏸ Human Checkpoint</code>, and <strong>Guidance</strong>, with one-click <strong>Edit</strong>.</p>
+    </td>
+    <td>
+      <img src="docs/images/card-aux-pane-detail.png" alt="Adaptive narrow side-pane layout showing ui-ux-pro-max internal structure and scripts/data asset drill-down" width="100%" />
+      <p>In the chat right-hand <code>+</code> side pane, SkillWeave adapts into a compact tabbed layout (<code>Tree / Graph / Inspect &amp; Run</code>) for effortless lookup alongside active chats. For monolithic skills like <code>ui-ux-pro-max</code>, the Structure tab drills down into all 22 internal routes, <code>scripts/</code>, and <code>data/</code> assets with one-click source opening.</p>
     </td>
   </tr>
   <tr>
@@ -132,7 +146,7 @@ Once an AI coding agent accumulates 50–2,000+ `SKILL.md` files (such as ARIS r
   - **Left (`SkillTree`)**: 4-tier automatic pack clustering (ARIS / ClaudeKit / Builtin / Plugin / Standalone), `L0 → L1 → L2` nested expansion, token badges, and instant `All / Pipelines / Workspace / Alerts` filters.
   - **Center (`GraphCanvas` & List View)**: Interactive Dagre SVG graph (zoom, pan, Fit-to-View, anti-hairball shared-utility folding, hover ancestor/descendant path highlighting) plus a sortable structured table view.
   - **Right (`Inspector`, `Run`, `Edit`)**: One-click `SKILL.md` opening, monolithic internal asset drill-down, dynamic parameter forms with Run Presets, **GraSP Subgraph-Local Resume** (reusing verified upstream artifacts on disk and rerunning only affected downstream nodes), and non-invasive overlay editing.
-- **Weave Studio (Cross-Pack Orchestration)**: Chain skills from any pack into reusable multi-step DAG templates with step instructions, expected artifact outputs, parallel groups, and human checkpoints — ready to launch in one click.
+- **Weave Studio & Full-Width Workflow Detail View**: Chain skills from any pack inside a responsive **80% viewport** modal with step reordering (`↑`/`↓`), multi-line step `instructions`, expected `artifactOutput`, parallel groups, and human checkpoints. Click **Details** beside any saved template to open a full-width timeline inspecting every step's `/skillId`, live readiness (`Ready` / `VAULT` / `Missing`), expected artifact handoff, and guidance — or click **Edit** for in-place updates and one-click launch.
 - **Vault (Context Slimming & Ecosystem Portability)**: Preview and apply lossless workspace `skills.json` tiered exposure (`-70%` to `-85%` first-turn prompt tokens with automatic `.bak` backup & restore), export AERS-style Root Router bundles, import/export `skill-pack.json` manifests, and generate on-demand AI semantic clustering prompts for standalone skills.
 - **Native Bilingual UI (`中 / EN`)**: Instant top-bar switching between Simplified Chinese and English across every panel, legend, diagnostic, and modal.
 
@@ -146,7 +160,7 @@ Once an AI coding agent accumulates 50–2,000+ `SKILL.md` files (such as ARIS r
 
 Send the following prompt to Antigravity (or any coding agent with local shell access):
 
-> Please clone and install the SkillWeave plugin (`https://github.com/lyx0902/skill-weave`). Read `README_EN.md`, run `npm install`, `npm run build`, and `npm run install:plugin`, then run `node scripts/reload-mcp.mjs --verify` to hot-reload and confirm all 11 MCP tools report `MCP_SERVER_STATUS_READY`. Do not modify any of my existing `SKILL.md` files.
+> Please clone and install the SkillWeave plugin (`https://github.com/lyx0902/skill-weave`). Read `README_EN.md`, run `npm install`, `npm run build`, and `npm run install:plugin`, then run `node scripts/reload-mcp.mjs --verify` to hot-reload and confirm all 14 MCP tools report `MCP_SERVER_STATUS_READY`. Do not modify any of my existing `SKILL.md` files.
 
 ### Option 2: Manual CLI Build & Install
 
@@ -167,7 +181,7 @@ npm run install:plugin
 
 ### Option 3: Zero-Build Release ZIP (No `npm install` Needed)
 
-Download `skill-weave-v0.2.1.zip` from Releases (or generate it via `npm run package:release`), unzip it, and run the bundled installer script (or copy the extracted `skill-weave/` folder into `~/.gemini/config/plugins/skill-weave/`), then restart Antigravity:
+Download `skill-weave-v0.2.2.zip` from Releases (or generate it via `npm run package:release`), unzip it, and run the bundled installer script (or copy the extracted `skill-weave/` folder into `~/.gemini/config/plugins/skill-weave/`), then restart Antigravity:
 
 ```powershell
 # Windows (PowerShell)
@@ -357,5 +371,6 @@ node scripts/eval-paired.mjs   # Paired context-slimming & routing accuracy eval
 
 - **License**: MIT License
 - **System Architecture**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Evolution & Improvement Log**: [docs/IMPROVE.md](docs/IMPROVE.md)
 - **Milestones & Design Plan**: [docs/PLAN.md](docs/PLAN.md)
 - **Research References**: [docs/skill-graph-references.md](docs/skill-graph-references.md)

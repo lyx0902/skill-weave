@@ -17,7 +17,7 @@ import type {
   SkillNode,
 } from './types.js';
 
-export const SKILL_WEAVE_VERSION = '0.2.1';
+export const SKILL_WEAVE_VERSION = '0.2.2';
 
 const STRUCTURAL_EDGE_PRIORITY: Record<EdgeKind, number> = {
   sequence: 100,
